@@ -1,5 +1,6 @@
 import { create } from 'zustand'
 import { api, ApiError, setLoggedOutHandler, type User } from '../lib/api'
+import { forgetUnsaved } from '../lib/unsaved'
 
 interface Auth {
   user: User | null
@@ -9,7 +10,7 @@ interface Auth {
   logout: () => Promise<void>
 }
 
-export const useAuth = create<Auth>((set) => ({
+export const useAuth = create<Auth>((set, get) => ({
   user: null,
   status: 'loading',
   check: async () => {
@@ -23,6 +24,7 @@ export const useAuth = create<Auth>((set) => ({
   setUser: (user) => set({ user, status: 'ready' }),
   logout: async () => {
     await api.logout()
+    forgetUnsaved(get().user?.id ?? '')
     set({ user: null })
   },
 }))

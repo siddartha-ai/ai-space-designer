@@ -1,7 +1,7 @@
 import { create } from 'zustand'
 import { carryOutAll, risky, type Command } from '../engine/commands'
 import type { Scene } from '../engine/scene'
-import { ApiError, messageOf } from '../lib/api'
+import { api, ApiError, messageOf } from '../lib/api'
 import { askFor, findMind, type Mind, type Said } from '../lib/assistant'
 import { useEditor } from './editor'
 
@@ -24,6 +24,8 @@ export interface Line extends Said {
   failed?: boolean
   ideas?: string[]
   edit?: Edit
+  /** What it changed on an earlier visit */
+  past?: string[]
 }
 interface Chat {
   project: string
@@ -55,6 +57,16 @@ export const useChat = create<Chat>()((set, get) => {
     else if (e.future[0] === to) e.redo()
     else e.change(to)
   }
+  /** Kept with the project, so that it is still there next time. When that fails, nothing is lost now. */
+  const keep = (message: string, reply: string, changes: string[]) =>
+    void api
+      .keepTalk(get().project, {
+        message,
+        reply: reply.slice(0, 2000),
+        changes: changes.map((t) => t.slice(0, 300)).slice(0, 60),
+      })
+      .catch(() => {})
+  const done = (e: Pick<Edit, 'texts' | 'skipped'>) => e.texts.filter((_, i) => !e.skipped.includes(i))
   return {
     project: '',
     lines: [],
@@ -64,6 +76,17 @@ export const useChat = create<Chat>()((set, get) => {
       if (project !== get().project) {
         running?.abort()
         set({ project, lines: [], busy: false })
+        api.talks(project).then(
+          (talks) => {
+            if (get().project !== project) return
+            const old = talks.flatMap((t): Line[] => [
+              { id: ++n, by: 'person', text: t.message },
+              { id: ++n, by: 'assistant', text: t.reply, past: t.changes },
+            ])
+            set((c) => ({ lines: [...old, ...c.lines] }))
+          },
+          () => {}, // the chat works without it
+        )
       }
       if (!get().mind) void findMind().then((mind) => set({ mind }))
     },
@@ -103,6 +126,7 @@ export const useChat = create<Chat>()((set, get) => {
             : undefined,
         })
         if (works && !waits) go(after)
+        if (!works || !waits) keep(text, answer.question ?? answer.reply, works ? done({ texts, skipped }) : [])
       } catch (e) {
         if (!ctl.signal.aborted)
           say({ by: 'assistant', text: e instanceof ApiError ? e.message : messageOf(e), failed: true })
@@ -117,11 +141,18 @@ export const useChat = create<Chat>()((set, get) => {
     decide: (id, yes) => {
       const e = editOf(id)
       if (e?.state !== 'asking') return
-      if (!yes) return patch(id, { state: 'refused' })
+      const { lines } = get(),
+        at = lines.findIndex((l) => l.id === id),
+        asked = lines.slice(0, at).findLast((l) => l.by === 'person')!.text
+      if (!yes) {
+        keep(asked, lines[at].text, [])
+        return patch(id, { state: 'refused' })
+      }
       const now = useEditor.getState().scene!,
         { scene: after, skipped, texts } = carryOutAll(now, e.commands)
       patch(id, { state: 'done', before: now, after, skipped, texts })
       go(after)
+      keep(asked, lines[at].text, done({ texts, skipped }))
     },
     toggle: (id, i) => {
       const e = editOf(id)

@@ -1,14 +1,17 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
-import { Link, useParams, useSearchParams } from 'react-router'
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router'
 import { AppHeader } from '../components/AppHeader'
 import { ChatPanel } from '../components/ChatPanel'
 import { Dialog } from '../components/Dialog'
+import { HistoryDialog } from '../components/HistoryDialog'
 import { Library } from '../components/Library'
 import { PhotosPanel } from '../components/PhotosPanel'
 import { WalkBar } from '../components/WalkBar'
 import { PlanEditor, type Tool } from '../components/PlanEditor'
 import { Properties } from '../components/Properties'
 import { Room3D } from '../components/Room3D'
+import { ShareDialog } from '../components/ShareDialog'
+import { Viewer } from '../components/Viewer'
 import type { Stage } from '../engine/exportScene'
 import type { CameraView, Edit3D } from '../engine/SceneView'
 import type { Drive } from '../engine/Walker'
@@ -30,7 +33,9 @@ import {
   type Scene,
   type Units,
 } from '../engine/scene'
-import { api, ApiError, messageOf, type Design } from '../lib/api'
+import { api, ApiError, messageOf } from '../lib/api'
+import { useSync } from '../lib/useSync'
+import { useAuth } from '../stores/auth'
 import { useBudget } from '../stores/budget'
 import { useEditor } from '../stores/editor'
 
@@ -80,27 +85,47 @@ const typing = (t: EventTarget | null) =>
 export default function ProjectPage() {
   const { id = '' } = useParams(),
     [params, setParams] = useSearchParams(),
-    designId = params.get('design')
+    designId = params.get('design'),
+    versionId = params.get('version'),
+    older = designId ?? versionId
   const project = useEditor((s) => s.project),
-    open = useEditor((s) => s.open)
+    lost = useEditor((s) => s.lost)
   const [error, setError] = useState<ApiError | null>(null),
-    [design, setDesign] = useState<Design | null>(null)
+    [design, setDesign] = useState<{ id: string; name: string; about: string; scene: Scene } | null>(null)
   useEffect(() => {
     const c = new AbortController()
-    useEditor.setState({ project: null, scene: null })
-    api.project(id, c.signal).then(
-      (p) => !c.signal.aborted && open(p),
-      (e) => !c.signal.aborted && setError(e),
-    )
+    // the last changes of the project that was open before come first
+    const begin = async () => {
+      await useEditor.getState().flush()
+      if (c.signal.aborted) return
+      useEditor.setState({ project: null, scene: null, lost: false })
+      const p = await api.project(id, c.signal)
+      if (!c.signal.aborted) useEditor.getState().open(p, useAuth.getState().user!.id)
+    }
+    begin().catch((e) => !c.signal.aborted && setError(e))
     return () => {
       c.abort()
       void useEditor.getState().flush()
     }
-  }, [id, open])
+  }, [id])
   useEffect(() => {
-    if (!designId) return
+    if (!older) return
     const c = new AbortController()
-    api.design(designId, c.signal).then(
+    const get = designId
+      ? api
+          .design(designId, c.signal)
+          .then((d) => ({ id: d.id, name: d.name, about: `Saved version of ${d.project_name}`, scene: d.scene }))
+      : api.version(id, older).then((v) => ({
+          id: v.id,
+          name: `As it was at ${new Date(v.created_at).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' })}`,
+          about: new Date(v.created_at).toLocaleDateString(undefined, {
+            day: 'numeric',
+            month: 'long',
+            year: 'numeric',
+          }),
+          scene: v.scene,
+        }))
+    get.then(
       (d) => !c.signal.aborted && setDesign(d),
       (e) => !c.signal.aborted && setError(e),
     )
@@ -108,15 +133,17 @@ export default function ProjectPage() {
       c.abort()
       setDesign(null)
     }
-  }, [designId])
-  if (error) {
-    const gone = error.status === 404 || error.status === 422
+  }, [id, designId, older])
+  if (error || lost) {
+    const gone = lost || error?.status === 404 || error?.status === 422
     return (
       <>
         <AppHeader />
         <main className="wrap py-24 text-center">
-          <h1 className="text-3xl">{gone ? 'This project does not exist' : 'The project could not be opened'}</h1>
-          <p className="mt-3 text-mute">{gone ? 'It may have been deleted.' : error.message}</p>
+          <h1 className="text-3xl">{gone ? 'This project cannot be found' : 'The project could not be opened'}</h1>
+          <p className="mt-3 text-mute">
+            {gone ? 'It may have been deleted, or it is not shared with you any more.' : error?.message}
+          </p>
           <Link to="/app" className="btn-main mt-8">
             Back to your work
           </Link>
@@ -124,67 +151,90 @@ export default function ProjectPage() {
       </>
     )
   }
-  if (project?.id !== id || (designId && design?.id !== designId))
+  if (project?.id !== id || (older && design?.id !== older))
     return (
       <>
         <AppHeader />
         <p className="py-24 text-center text-mute">Loading…</p>
       </>
     )
-  if (designId && design) return <SavedDesign design={design} onClose={() => setParams({}, { replace: true })} />
+  if (older && design) return <Older {...design} onClose={() => setParams({}, { replace: true })} />
+  if (project.role === 'view') return <ReadOnly />
   return <Editor />
 }
 
-/** A saved version, shown without changing the project. */
-function SavedDesign({ design, onClose }: { design: Design; onClose: () => void }) {
-  const change = useEditor((s) => s.change),
-    [level, setLevel] = useState<number | 'all'>(design.scene.levels.length > 1 ? 'all' : 0)
+/** An older design, shown without changing the project. */
+function Older({ name, about, scene, onClose }: { name: string; about: string; scene: Scene; onClose: () => void }) {
   return (
-    <div className="flex h-dvh flex-col">
-      <header className="flex flex-wrap items-center gap-3 border-b border-line p-3">
-        <div className="mr-auto min-w-0">
-          <h1 className="truncate text-xl">{design.name}</h1>
-          <p className="text-mute">Saved version of {design.project_name}</p>
-        </div>
-        {design.scene.levels.length > 1 && (
-          <select
-            aria-label="Floor"
-            className="field h-11 w-auto"
-            value={level}
-            onChange={(e) => setLevel(e.target.value === 'all' ? 'all' : Number(e.target.value))}
-          >
-            <option value="all">Whole building</option>
-            {design.scene.levels.map((l, i) => (
-              <option key={i} value={i}>
-                {l.name}
-              </option>
-            ))}
-          </select>
-        )}
-        <button className="btn-line" onClick={onClose}>
-          Back to the project
+    <Viewer scene={scene} name={name} about={about}>
+      <button className="btn-line" onClick={onClose}>
+        Back to the project
+      </button>
+      <button
+        className="btn-main"
+        onClick={() => {
+          useEditor.getState().replace(scene)
+          onClose()
+        }}
+      >
+        Use this version
+      </button>
+    </Viewer>
+  )
+}
+
+/** The project of somebody else, for people who may only look. It follows the changes. */
+function ReadOnly() {
+  const project = useEditor((s) => s.project)!,
+    scene = useEditor((s) => s.base)!,
+    navigate = useNavigate(),
+    [problem, setProblem] = useState('')
+  useSync(project.id)
+  const copy = async () => {
+    try {
+      const p = await api.copyProject(project.id)
+      void navigate(`/app/projects/${p.id}`)
+    } catch (e) {
+      setProblem(messageOf(e))
+    }
+  }
+  return (
+    <Viewer
+      scene={scene}
+      name={project.name}
+      about={problem ? <span role="alert">{problem}</span> : `By ${project.owner}. You can look, but not change it.`}
+    >
+      <Link to="/app?show=shared" className="btn px-3 text-wine underline">
+        Your work
+      </Link>
+      <button className="btn-line" onClick={() => void copy()}>
+        Make my own copy
+      </button>
+    </Viewer>
+  )
+}
+
+/** Two designs that cannot be put together. Nothing is lost: the other one goes into the history. */
+function ChooseDialog() {
+  const { choose } = useEditor.getState()
+  return (
+    <Dialog title="Two versions of this project" onClose={() => {}}>
+      <p>
+        Somebody else changed the building while you were working, for example by removing a floor. The two cannot be
+        put together, so please choose one.
+      </p>
+      <p className="mt-3 text-mute">
+        If you keep yours, the other one stays in the history. If you take theirs, you can still go back with Undo.
+      </p>
+      <div className="mt-6 flex flex-wrap justify-end gap-3">
+        <button className="btn-line" onClick={() => choose('theirs')}>
+          Take theirs
         </button>
-        <button
-          className="btn-main"
-          onClick={() => {
-            change(design.scene)
-            onClose()
-          }}
-        >
-          Use this version
+        <button className="btn-main" onClick={() => choose('mine')}>
+          Keep mine
         </button>
-      </header>
-      <main className="relative flex-1 bg-stage">
-        <Room3D
-          scene={design.scene}
-          level={level}
-          low={design.scene.rooms.length > 1 && level !== 'all'}
-          label={`${design.name} in 3D. Drag to turn it.`}
-        >
-          <p className="absolute inset-0 grid place-items-center text-ink">Loading the 3D view…</p>
-        </Room3D>
-      </main>
-    </div>
+      </div>
+    </Dialog>
   )
 }
 
@@ -213,7 +263,9 @@ function PictureQuality() {
 function Editor() {
   const project = useEditor((s) => s.project)!,
     scene = useEditor((s) => s.scene)!,
-    { selection, level, save, problem } = useEditor()
+    { selection, level, save, problem, others, news, other } = useEditor()
+  const [, setParams] = useSearchParams()
+  useSync(project.id)
   const canUndo = useEditor((s) => s.past.length > 0 || s.before !== null),
     canRedo = useEditor((s) => s.future.length > 0)
   const { change, undo, redo, select, setLevel, flush } = useEditor.getState()
@@ -227,7 +279,7 @@ function Editor() {
   const [tool, setTool] = useState<Tool>('select'),
     [hint, setHint] = useState(''),
     [reset, setReset] = useState(0),
-    [dialog, setDialog] = useState<'details' | 'version' | 'budget' | null>(null),
+    [dialog, setDialog] = useState<'details' | 'version' | 'budget' | 'share' | 'history' | null>(null),
     [toast, setToast] = useState(''),
     [render, setRender] = useState<OnScreen | null>(null),
     [download, setDownload] = useState<OnScreen | null>(null)
@@ -360,6 +412,11 @@ function Editor() {
       return () => clearTimeout(t)
     }
   }, [toast])
+  useEffect(() => {
+    if (!news) return
+    const t = setTimeout(() => useEditor.setState({ news: '' }), 9000)
+    return () => clearTimeout(t)
+  }, [news])
   const pickTool = (t: Tool) => {
     setTool(t)
     setHint('')
@@ -384,17 +441,30 @@ function Editor() {
         <button className="btn px-2 text-wine underline" onClick={() => setDialog('details')}>
           Details
         </button>
+        <button className="btn px-2 text-wine underline" onClick={() => setDialog('history')}>
+          History
+        </button>
         <p
           role="status"
           aria-label="Saving"
           title={problem}
-          className={`mr-auto px-1 ${save === 'failed' ? 'font-medium text-wine' : 'text-mute'}`}
+          className={`px-1 ${save === 'failed' ? 'font-medium text-wine' : 'text-mute'}`}
         >
           {SAVE[save]}
           {save === 'failed' && (
             <button className="ml-2 min-h-11 underline" onClick={() => void flush()}>
               Try again
             </button>
+          )}
+        </p>
+        <p role="status" aria-label="Other people" className="mr-auto min-w-0 truncate px-1">
+          {others.length > 0 && (
+            <span className="inline-flex items-center gap-2">
+              <span className="size-2.5 rounded-full bg-coral" />
+              {others.length > 2
+                ? `${others.length} others are here`
+                : `${others.join(' and ')} ${others.length > 1 ? 'are' : 'is'} here too`}
+            </span>
           )}
         </p>
         <button className={step} disabled={!canUndo} onClick={undo}>
@@ -422,6 +492,11 @@ function Editor() {
         <button className="btn-line" onClick={() => setDialog('budget')}>
           Budget
         </button>
+        {project.role === 'owner' && (
+          <button className="btn-line" onClick={() => setDialog('share')}>
+            Share
+          </button>
+        )}
         <button className="btn-line" onClick={() => setDialog('version')}>
           Save a version
         </button>
@@ -599,7 +674,7 @@ function Editor() {
         aria-label="Messages"
         className="pointer-events-none fixed inset-x-4 bottom-5 flex justify-center"
       >
-        {toast && <p className="rounded-xl bg-ink px-5 py-3 text-white">{toast}</p>}
+        {(toast || news) && <p className="rounded-xl bg-ink px-5 py-3 text-white">{toast || news}</p>}
       </div>
       {render && stand && (
         <Suspense>
@@ -643,6 +718,18 @@ function Editor() {
           }}
         />
       )}
+      {dialog === 'share' && <ShareDialog project={project} onClose={() => setDialog(null)} />}
+      {dialog === 'history' && (
+        <HistoryDialog
+          projectId={project.id}
+          onPick={(version) => {
+            setDialog(null)
+            setParams({ version })
+          }}
+          onClose={() => setDialog(null)}
+        />
+      )}
+      {other && <ChooseDialog />}
       {dialog === 'details' && <DetailsDialog scene={scene} change={change} onClose={() => setDialog(null)} />}
     </div>
   )

@@ -38,7 +38,7 @@ One JSON document describes a design. The 3D view, plan, quantities, exports and
 
 ## Editing
 
-`engine/geometry.ts` answers questions about a scene (shared walls, holes, stairs, what overlaps). `engine/plan.ts` holds every change as a plain function from one scene to the next, so the 2D plan, the panels and later the AI use the same code, and tests need no browser. `stores/editor.ts` keeps the undo history and saves 0.6 seconds after the last change, one save at a time. `engine/starters.ts` divides and furnishes new buildings.
+`engine/geometry.ts` answers questions about a scene (shared walls, holes, stairs, what overlaps). `engine/plan.ts` holds every change as a plain function from one scene to the next, so the 2D plan, the panels and later the AI use the same code, and tests need no browser. `stores/editor.ts` keeps the undo history and saves 0.6 seconds after the last change, one save at a time (see "How people work together"). `engine/starters.ts` divides and furnishes new buildings.
 
 ## Database
 
@@ -48,10 +48,16 @@ One JSON document describes a design. The 3D view, plan, quantities, exports and
 | `sessions` | SHA-256 of the login token, user, expiry |
 | `projects` | owner, name, category, scene, dates, `deleted_at` |
 | `projects.budget` | prices, own quantities and assumptions that somebody typed in. Quantities are worked out from the scene and never stored |
+| `projects.revision`, `projects.link` | goes up with every saved scene; the secret part of the read-only link |
+| `members`, `invites` | who may view or edit a project of somebody else; unused invitation links |
+| `presence` | when somebody last had a project open |
+| `versions` | how a project looked before, kept by itself, the newest 40 |
+| `talks` | requests to the assistant and what they changed |
+| `password_resets` | SHA-256 of the token in the email, user, expiry |
 | `designs` | a named copy of a project's scene |
 | `renders` | pictures of a project: settings, state, progress and the finished file. Also the queue |
 
-Later: `project_members` and `share_links` (33), `reference_images` (21), `ai_edits` (19, 32). Alembic manages every change.
+Alembic manages every change.
 
 ## API
 
@@ -61,10 +67,17 @@ All under `/api`; live guide at `/api/docs`.
 |---|---|
 | `/health` | GET |
 | `/auth/register`, `/auth/login`, `/auth/logout`, `/auth/me` | POST, POST, POST, GET |
-| `/projects` | GET (search, category, sort, pages), POST |
+| `/auth/forgot`, `/auth/reset`, `/auth/password`, `/auth/close` | POST: ask for a link, use it, change the password, remove the account |
+| `/auth/me` | also PATCH: the name |
+| `/projects` | GET (search, own or shared, category, sort, pages), POST |
 | `/projects/{id}` | GET, PATCH, DELETE |
 | `/projects/{id}/restore`, `/projects/{id}/designs` | POST |
 | `/projects/{id}/budget` | GET, PUT |
+| `/projects/{id}/sync` | GET: who else is here, and the project if it is newer than `revision` |
+| `/projects/{id}/copy`, `/projects/{id}/versions`, `/projects/{id}/talks` | POST; GET (and `/{version}`); GET, POST |
+| `/projects/{id}/sharing`, `.../sharing/link`, `.../invites`, `.../members/{user}` | GET; PUT, DELETE; POST, DELETE; PATCH, DELETE |
+| `/shared/{link}`, `/shared/{link}/copy` | GET without an account; POST |
+| `/invites/{key}` | GET, POST: accept |
 | `/renders/engine` | GET: whether the server can render |
 | `/projects/{id}/renders` | GET, POST |
 | `/renders/{id}` | GET, DELETE |
@@ -103,20 +116,30 @@ Whole designs: `design.md` asks for a `Plan` (size, rooms, finishes, windows, fu
 
 - Argon2 passwords; random session tokens in `HttpOnly`, `SameSite=Lax` cookies, stored only as hashes, so logging out ends them.
 - Requests that change data are refused when they come from another site's `Origin`.
-- Every project query includes the owner. Someone else's project answers 404.
+- Every route that touches a project goes through `reach` in `api/access.py`, which knows three needs: view, edit and own. A project that is not shared with somebody answers 404, a shared one 403 for what they may not do. A test tries every kind of person on every kind of route.
+- The read-only link gives the name, the scene and the owner's name, never prices, pictures or addresses.
+- Asking for a new password always gets the same answer, so nobody learns who has an account. The token stands after the `#`, so browsers do not send it to servers or other sites.
 - Strict input schemas with size limits; database access only through SQLAlchemy.
-- Login attempts are limited per address and email. The counter is in memory, so running several server processes needs a shared store (phase 10).
+- Login attempts and password links are limited per address and email. The counter is in memory, so running several server processes needs a shared store (phase 10).
 
 ## Main decisions
 
 - **Cookies rather than tokens in browser storage:** scripts on the page cannot read them.
 - **React Three Fiber drawing on demand:** a still room uses almost no power.
 - **3D code loads separately,** so forms and lists open without it.
-- **Deleting hides a project** so it can be undone. Permanent removal comes with account tools in phase 9.
+- **Deleting hides a project** so it can be undone. Closing the account removes everything for good.
 
 ## Phases
 
 The order follows the 40-prompt plan; see `PROJECT_STATUS.md` for progress.
+
+## How people work together
+
+A scene can only be saved with the `revision` it was made from. If the server has a newer one it answers 409, and `stores/editor.ts` fetches it and calls `takeOver` in `engine/merge.ts`: a three-way merge by id and field between what both started from, my scene and theirs. Fields that belong together, such as x and z, are taken as one. Things nobody else touched can be removed; something the other person worked on stays. The same merge goes into every undo step, so Undo takes back only one's own work. When floors were removed on one side and rooms changed on the other, there is no safe answer and the person chooses. Prices have a revision and a merge of their own.
+
+Open projects ask `/sync` every 10 seconds, or 3 when somebody else is there. This needs no extra service; websockets would only be worth it for showing each movement live.
+
+`lib/unsaved.ts` keeps changes in the browser when a save fails or the page closes, together with the scene they were made from, so they go through the same merge on the next visit. Logging out removes them.
 
 ## How the 3D picture is made
 

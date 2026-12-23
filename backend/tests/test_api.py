@@ -88,7 +88,7 @@ def test_project_life(make_user, scene):
     assert c.patch(url, json={"name": "  Harbour cafe "}).json()["name"] == "Harbour cafe"
     assert c.patch(url, json={"name": "   "}).status_code == 422
     scene["rooms"][0]["floor"] = {"material": "marble", "color": "#f1efec", "tile_cm": 60}
-    assert c.patch(url, json={"scene": scene}).status_code == 200
+    assert c.patch(url, json={"scene": scene, "revision": 1}).status_code == 200
     assert c.get(url).json()["scene"]["rooms"][0]["floor"]["material"] == "marble"
     assert c.delete(url).status_code == 204
     assert c.get(url).status_code == 404 and names(c) == []
@@ -134,7 +134,7 @@ def test_saved_design_keeps_its_scene(make_user, scene):
     url = f"/api/projects/{p['id']}"
     d = c.post(url + "/designs", json={"name": "Wood floor"}).json()
     scene["rooms"][0]["floor"]["material"] = "marble"
-    c.patch(url, json={"scene": scene})
+    c.patch(url, json={"scene": scene, "revision": 1})
     saved = c.get("/api/designs", params={"q": "corner"}).json()["items"][0]
     assert saved["scene"]["rooms"][0]["floor"]["material"] == "wood"
     assert saved["project_name"] == "Corner cafe"
@@ -183,7 +183,9 @@ def test_phase_1_projects_still_open(make_user, old_scene):
     assert room["points"] == [[-2.5, -2], [2.5, -2], [2.5, 2], [-2.5, 2]]
     assert [o["kind"] for o in p["scene"]["openings"]] == ["window", "door"]
     assert p["scene"]["objects"][0]["kind"] == "sofa"
-    r = c.patch(f"/api/projects/{p['id']}", json={"scene": p["scene"], "category": "home"})
+    r = c.patch(
+        f"/api/projects/{p['id']}", json={"scene": p["scene"], "revision": 1, "category": "home"}
+    )
     assert r.status_code == 200 and r.json()["category"] == "home"
 
 

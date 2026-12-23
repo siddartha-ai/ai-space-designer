@@ -7,7 +7,7 @@ from fastapi.responses import JSONResponse
 from sqlalchemy import text
 from sqlalchemy.exc import OperationalError, SQLAlchemyError
 
-from app.api import assistant, auth, projects, references, renders
+from app.api import assistant, auth, projects, references, renders, sharing
 from app.core.config import get_settings
 from app.core.db import engine
 from app.services import renders as queue
@@ -95,3 +95,4 @@ app.include_router(projects.router, prefix="/api")
 app.include_router(renders.router, prefix="/api")
 app.include_router(assistant.router, prefix="/api")
 app.include_router(references.router, prefix="/api")
+app.include_router(sharing.router, prefix="/api")
