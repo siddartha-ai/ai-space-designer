@@ -1,25 +1,5 @@
-import { expect, test, type Page } from '@playwright/test'
-
-const password = 'a long password'
-let n = 0
-async function signUp(page: Page, path = '/register') {
-  const email = `e2e-${Date.now()}-${test.info().workerIndex}-${n++}@example.com`
-  await page.goto(path)
-  await page.getByLabel('Your name').fill('Ana Costa')
-  await page.getByLabel('Email').fill(email)
-  await page.getByLabel('Password').fill(password)
-  await page.getByRole('button', { name: 'Create account' }).click()
-  await expect(page.getByRole('heading', { name: 'Your work' })).toBeVisible()
-  return email
-}
-async function create(page: Page, name: string, kind: string) {
-  await page.goto('/app')
-  await page.getByRole('button', { name: 'New project' }).click()
-  await page.getByLabel('Name', { exact: true }).fill(name)
-  await page.getByRole('dialog').getByText(kind, { exact: true }).click()
-  await page.getByRole('button', { name: 'Create project' }).click()
-  await expect(page.getByRole('heading', { name })).toBeVisible()
-}
+import { expect, test } from '@playwright/test'
+import { create, password, signUp } from './steps'
 
 test.beforeEach(({ page }) => {
   page.on('pageerror', (e) => {
@@ -40,7 +20,7 @@ test('the website shows a live room and leads to sign up', async ({ page }) => {
 test('no page is wider than a phone', async ({ page }) => {
   await page.setViewportSize({ width: 360, height: 740 })
   await signUp(page)
-  for (const path of ['/', '/app', '/nowhere']) {
+  for (const path of ['/', '/app', '/app/new', '/nowhere']) {
     await page.goto(path)
     await expect(page.getByRole('heading').first()).toBeVisible()
     expect(await page.evaluate(() => document.documentElement.scrollWidth), path).toBeLessThanOrEqual(360)
@@ -93,13 +73,18 @@ test('a project keeps its finishes and its saved versions', async ({ page }) => 
   await signUp(page)
   await create(page, 'Corner cafe', 'Cafe')
   await expect(page.locator('canvas[data-engine]')).toBeVisible({ timeout: 20_000 })
+  await page.getByRole('navigation').getByRole('button', { name: /^Cafe/ }).click()
   await page.getByRole('combobox', { name: 'Floor' }).selectOption('terrazzo')
   await expect(page.getByText('Saved', { exact: true })).toBeVisible()
-  await page.getByLabel('Save a version').fill('Terrazzo idea')
   await page.getByRole('button', { name: 'Save a version' }).click()
+  await page.getByRole('dialog').getByLabel('Name').fill('Terrazzo idea')
+  await page.getByRole('button', { name: 'Save version' }).click()
   await expect(page.getByText('is in your saved designs')).toBeVisible()
   await page.reload()
+  await page.getByRole('navigation').getByRole('button', { name: /^Cafe/ }).click()
   await expect(page.getByRole('combobox', { name: 'Floor' })).toHaveValue('terrazzo')
   await page.goto('/app?show=designs')
-  await expect(page.getByRole('heading', { name: 'Terrazzo idea' })).toBeVisible()
+  await page.getByRole('link', { name: 'Open Terrazzo idea' }).click()
+  await page.getByRole('button', { name: 'Use this version' }).click()
+  await expect(page.getByRole('heading', { name: 'Corner cafe' })).toBeVisible()
 })

@@ -18,15 +18,23 @@ The browser never talks to an AI provider or the database directly. Keys stay on
 
 One JSON document describes a design. The 3D view, plan, quantities, exports and AI commands all read it, so they cannot disagree. It is defined in `backend/app/schemas/scene.py` and mirrored in `frontend/src/engine/scene.ts`.
 
-- `rooms[]`: id, name, level, position, size, and floor, wall and ceiling finishes
+- `levels[]`: floors, lowest first
+- `rooms[]`: id, name, use, level, position, height, finishes, and `points`: the inside corners, clockwise. Wall *i* runs from corner *i* to the next.
+- `partitions[]`: walls inside a room
+- `openings[]`: doors, windows and passages. Each belongs to one wall and cuts a real hole. When two rooms stand back to back (0.15 m apart), the hole goes through both walls.
+- `stairs[]`: shape, place and width. The number of steps follows from the floor height, and the floor above gets a hole.
 - `objects[]`: id, kind, room, position in the room, rotation, colour
 - `lighting`: day or evening
 - Lengths are always metres and angles degrees. `units` only affects what people see.
-- `version` allows old designs to be upgraded when the format changes.
+- `version` allows old designs to be upgraded when the format changes. Version 1 (one box per room) is upgraded when it is read.
 
-Planned additions: walls as their own items with `openings[]` that cut real holes (07, 08, 11), object scale and locks (10), per-surface material settings (14), light items (16).
+Planned additions: object scale and locks (10), per-surface material settings (14), light items (16).
 
 **Why one JSONB column and not a table per object?** A scene is loaded and saved whole, and undo, versions and AI previews all need whole copies. Pydantic checks every scene strictly before it is stored. Anything we search by (name, category, dates, owner) is a real column.
+
+## Editing
+
+`engine/geometry.ts` answers questions about a scene (shared walls, holes, stairs, what overlaps). `engine/plan.ts` holds every change as a plain function from one scene to the next, so the 2D plan, the panels and later the AI use the same code, and tests need no browser. `stores/editor.ts` keeps the undo history and saves 0.6 seconds after the last change, one save at a time. `engine/starters.ts` divides and furnishes new buildings.
 
 ## Database
 
@@ -50,7 +58,8 @@ All under `/api`; live guide at `/api/docs`.
 | `/projects` | GET (search, category, sort, pages), POST |
 | `/projects/{id}` | GET, PATCH, DELETE |
 | `/projects/{id}/restore`, `/projects/{id}/designs` | POST |
-| `/designs`, `/designs/{id}` | GET, DELETE |
+| `/designs` | GET |
+| `/designs/{id}` | GET, DELETE |
 
 Errors are always `{"detail": "...", "fields": {...}}` with a message fit to show.
 

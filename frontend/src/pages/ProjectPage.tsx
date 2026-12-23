@@ -1,222 +1,620 @@
-import { useEffect, useRef, useState } from 'react'
-import { Link, useParams } from 'react-router'
+import { useEffect, useState, type FormEvent } from 'react'
+import { Link, useParams, useSearchParams } from 'react-router'
 import { AppHeader } from '../components/AppHeader'
+import { Dialog } from '../components/Dialog'
+import { PlanEditor, type Tool } from '../components/PlanEditor'
+import { Properties } from '../components/Properties'
 import { Room3D } from '../components/Room3D'
-import type { CameraView } from '../engine/RoomView'
+import type { CameraView } from '../engine/SceneView'
+import { area, problems } from '../engine/geometry'
+import * as plan from '../engine/plan'
 import {
   CATEGORIES,
-  FLOORS,
-  formatLength,
-  MATERIALS,
-  surface,
-  WALLS,
-  type MaterialKey,
-  type Room,
+  CATEGORY_KEYS,
+  formatArea,
+  UNIT_NAMES,
+  type Category,
   type Scene,
+  type Units,
 } from '../engine/scene'
-import { api, ApiError, messageOf, type Project } from '../lib/api'
+import { api, ApiError, messageOf, type Design } from '../lib/api'
+import { useEditor } from '../stores/editor'
 
 const VIEWS: [CameraView, string][] = [
-  ['cutaway', '3D'],
+  ['cutaway', 'Outside'],
   ['top', 'From above'],
   ['inside', 'Inside'],
 ]
+const TOOLS: [Tool, string][] = [
+  ['select', 'Select'],
+  ['room', 'Room'],
+  ['hallway', 'Hallway'],
+  ['wall', 'Wall'],
+  ['door', 'Door'],
+  ['window', 'Window'],
+  ['opening', 'Opening'],
+  ['stairs', 'Stairs'],
+]
+const HINT: Record<Tool, string> = {
+  select: '',
+  room: 'Drag from one corner of the new room to the opposite one.',
+  hallway: 'Drag from one corner of the hallway to the opposite one.',
+  wall: 'Drag inside a room to draw a wall.',
+  door: 'Click on a wall to place a door.',
+  window: 'Click on a wall to place a window.',
+  opening: 'Click on a wall to place an open passage.',
+  stairs: 'Click in a room to place stairs to the floor above.',
+}
+const SAVE = { saved: 'Saved', waiting: 'Saving…', saving: 'Saving…', failed: 'Not saved' }
+const typing = (t: EventTarget | null) =>
+  t instanceof HTMLElement &&
+  t.closest('input:not([type=color]):not([type=checkbox]), textarea, select, dialog') !== null
 
-/** Phase 1 project page: look at the room, change its finishes, keep versions. The full editor is phase 3. */
 export default function ProjectPage() {
-  const { id = '' } = useParams()
-  const [project, setProject] = useState<Project | null>(null),
-    [error, setError] = useState<ApiError | null>(null)
-  const [view, setView] = useState<CameraView>('cutaway'),
-    [note, setNote] = useState(''),
-    [name, setName] = useState('')
-  const queue = useRef<Promise<unknown>>(Promise.resolve())
+  const { id = '' } = useParams(),
+    [params, setParams] = useSearchParams(),
+    designId = params.get('design')
+  const project = useEditor((s) => s.project),
+    open = useEditor((s) => s.open)
+  const [error, setError] = useState<ApiError | null>(null),
+    [design, setDesign] = useState<Design | null>(null)
   useEffect(() => {
     const c = new AbortController()
-    api.project(id, c.signal).then(setProject, (e) => !c.signal.aborted && setError(e))
-    return () => c.abort()
-  }, [id])
-  if (error)
+    useEditor.setState({ project: null, scene: null })
+    api.project(id, c.signal).then(
+      (p) => !c.signal.aborted && open(p),
+      (e) => !c.signal.aborted && setError(e),
+    )
+    return () => {
+      c.abort()
+      void useEditor.getState().flush()
+    }
+  }, [id, open])
+  useEffect(() => {
+    if (!designId) return
+    const c = new AbortController()
+    api.design(designId, c.signal).then(
+      (d) => !c.signal.aborted && setDesign(d),
+      (e) => !c.signal.aborted && setError(e),
+    )
+    return () => {
+      c.abort()
+      setDesign(null)
+    }
+  }, [designId])
+  if (error) {
+    const gone = error.status === 404 || error.status === 422
     return (
       <>
         <AppHeader />
         <main className="wrap py-24 text-center">
-          <h1 className="text-3xl">
-            {error.status === 404 || error.status === 422
-              ? 'This project does not exist'
-              : 'The project could not be opened'}
-          </h1>
-          <p className="mt-3 text-mute">
-            {error.status === 404 || error.status === 422 ? 'It may have been deleted.' : error.message}
-          </p>
+          <h1 className="text-3xl">{gone ? 'This project does not exist' : 'The project could not be opened'}</h1>
+          <p className="mt-3 text-mute">{gone ? 'It may have been deleted.' : error.message}</p>
           <Link to="/app" className="btn-main mt-8">
             Back to your work
           </Link>
         </main>
       </>
     )
-  if (!project)
+  }
+  if (project?.id !== id || (designId && design?.id !== designId))
     return (
       <>
         <AppHeader />
         <p className="py-24 text-center text-mute">Loading…</p>
       </>
     )
-  const { scene } = project,
-    room = scene.rooms[0]
+  if (designId && design) return <SavedDesign design={design} onClose={() => setParams({}, { replace: true })} />
+  return <Editor />
+}
 
-  // Saves run one after another, so the newest change is always the last one written
-  const save = (next: Scene) => {
-    setProject({ ...project, scene: next })
-    setNote('Saving…')
-    const run = queue.current.then(() => api.updateProject(project.id, { scene: next }))
-    queue.current = run.catch(() => {})
-    run.then(
-      () => setNote('Saved'),
-      (e) => setNote(`Not saved. ${messageOf(e)}`),
-    )
-  }
-  const change = (part: Partial<Room>) =>
-    save({ ...scene, rooms: scene.rooms.map((r) => (r.id === room.id ? { ...r, ...part } : r)) })
-  const keep = async () => {
-    const label = name.trim()
-    if (!label) return setNote('Give the version a name first.')
-    await queue.current
-    try {
-      await api.saveDesign(project.id, label)
-      setName('')
-      setNote(`“${label}” is in your saved designs.`)
-    } catch (e) {
-      setNote(messageOf(e))
-    }
-  }
+/** A saved version, shown without changing the project. */
+function SavedDesign({ design, onClose }: { design: Design; onClose: () => void }) {
+  const change = useEditor((s) => s.change),
+    [level, setLevel] = useState<number | 'all'>(design.scene.levels.length > 1 ? 'all' : 0)
   return (
-    <div className="flex min-h-screen flex-col lg:h-screen">
-      <AppHeader />
-      <main className="grid flex-1 lg:min-h-0 lg:grid-cols-[minmax(0,1fr)_360px]">
-        <section className="relative h-[60svh] bg-wine-deep lg:h-auto" aria-label="Room">
-          <Room3D scene={scene} view={view} label={`${project.name} in 3D. Drag to turn it.`}>
-            <p className="absolute inset-0 grid place-items-center text-white">Loading the 3D view…</p>
-          </Room3D>
-          <div role="group" aria-label="Camera" className="absolute top-4 left-4 flex gap-1.5">
-            {VIEWS.map(([v, n]) => (
-              <button
-                key={v}
-                aria-pressed={view === v}
-                onClick={() => setView(v)}
-                className="min-h-11 rounded-lg bg-white px-4 aria-pressed:bg-coral"
-              >
-                {n}
-              </button>
-            ))}
-          </div>
-        </section>
-        <aside className="space-y-7 overflow-y-auto p-6">
-          <div>
-            <Link to="/app" className="text-wine underline">
-              Your work
-            </Link>
-            <h1 className="mt-2 text-3xl break-words">{project.name}</h1>
-            <p className="mt-1 text-mute">
-              {CATEGORIES[project.category]}, {formatLength(room.size.length, scene.units)} ×{' '}
-              {formatLength(room.size.width, scene.units)}, {formatLength(room.size.height, scene.units)} high
-            </p>
-          </div>
-          {(
-            [
-              ['floor', 'Floor', FLOORS],
-              ['walls', 'Walls', WALLS],
-            ] as const
-          ).map(([k, n, list]) => (
-            <div key={k} className="grid grid-cols-[minmax(0,1fr)_52px] items-end gap-2">
-              <label className="font-medium">
-                {n}
-                <select
-                  value={room[k].material}
-                  onChange={(e) => change({ [k]: surface(e.target.value as MaterialKey) })}
-                  className="field mt-1.5"
-                >
-                  {list.map((m) => (
-                    <option key={m} value={m}>
-                      {MATERIALS[m].name}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <Colour
-                value={room[k].color}
-                label={`${n} colour`}
-                onPick={(color) => change({ [k]: { ...room[k], color } })}
-              />
-            </div>
-          ))}
-          <div role="group" aria-label="Light" className="flex gap-2">
-            {(
-              [
-                ['day', 'Daylight'],
-                ['evening', 'Evening'],
-              ] as const
-            ).map(([p, n]) => (
-              <button
-                key={p}
-                aria-pressed={scene.lighting.preset === p}
-                onClick={() => save({ ...scene, lighting: { preset: p } })}
-                className="btn-line flex-1 aria-pressed:border-wine aria-pressed:bg-wine aria-pressed:text-white"
-              >
-                {n}
-              </button>
-            ))}
-          </div>
-          <form
-            onSubmit={(e) => {
-              e.preventDefault()
-              keep()
-            }}
+    <div className="flex h-dvh flex-col">
+      <header className="flex flex-wrap items-center gap-3 border-b border-line p-3">
+        <div className="mr-auto min-w-0">
+          <h1 className="truncate text-xl">{design.name}</h1>
+          <p className="text-mute">Saved version of {design.project_name}</p>
+        </div>
+        {design.scene.levels.length > 1 && (
+          <select
+            aria-label="Floor"
+            className="field h-11 w-auto"
+            value={level}
+            onChange={(e) => setLevel(e.target.value === 'all' ? 'all' : Number(e.target.value))}
           >
-            <label className="font-medium">
-              Save a version
-              <input
-                value={name}
-                onChange={(e) => setName(e.target.value)}
-                maxLength={120}
-                placeholder="White marble idea"
-                className="field mt-1.5"
-              />
-            </label>
-            <button className="btn-main mt-3 w-full">Save a version</button>
-          </form>
-          <p role="status" className="min-h-6 text-mute">
-            {note}
-          </p>
-        </aside>
+            <option value="all">Whole building</option>
+            {design.scene.levels.map((l, i) => (
+              <option key={i} value={i}>
+                {l.name}
+              </option>
+            ))}
+          </select>
+        )}
+        <button className="btn-line" onClick={onClose}>
+          Back to the project
+        </button>
+        <button
+          className="btn-main"
+          onClick={() => {
+            change(design.scene)
+            onClose()
+          }}
+        >
+          Use this version
+        </button>
+      </header>
+      <main className="relative flex-1 bg-wine-deep">
+        <Room3D
+          scene={design.scene}
+          level={level}
+          low={design.scene.rooms.length > 1 && level !== 'all'}
+          label={`${design.name} in 3D. Drag to turn it.`}
+        >
+          <p className="absolute inset-0 grid place-items-center text-white">Loading the 3D view…</p>
+        </Room3D>
       </main>
     </div>
   )
 }
 
-/** Reports a colour once the picker closes, not on every move inside it. */
-function Colour({ value, label, onPick }: { value: string; label: string; onPick: (c: string) => void }) {
-  const ref = useRef<HTMLInputElement>(null),
-    pick = useRef(onPick)
+function Editor() {
+  const project = useEditor((s) => s.project)!,
+    scene = useEditor((s) => s.scene)!,
+    { selection, level, save, problem } = useEditor()
+  const canUndo = useEditor((s) => s.past.length > 0 || s.before !== null),
+    canRedo = useEditor((s) => s.future.length > 0)
+  const { change, undo, redo, select, setLevel, flush } = useEditor.getState()
+  const [mode, setMode] = useState<'3d' | '2d'>('3d'),
+    [view, setView] = useState<CameraView>('cutaway'),
+    [whole, setWhole] = useState(false),
+    [low, setLow] = useState(scene.rooms.length > 1)
+  const [tool, setTool] = useState<Tool>('select'),
+    [hint, setHint] = useState(''),
+    [reset, setReset] = useState(0),
+    [dialog, setDialog] = useState<'details' | 'version' | null>(null),
+    [toast, setToast] = useState('')
+  const rooms = scene.rooms.filter((r) => r.level === level),
+    wrong = problems(scene)
+  const all = whole && view !== 'inside' && scene.levels.length > 1
+  // the room to stand in: the picked one, otherwise the biggest on this floor
+  const near = selection?.type === 'room' || selection?.type === 'wall' ? selection.id : undefined
+  const stand =
+    rooms.find((r) => r.id === near) ??
+    [...rooms].sort(
+      (a, b) => Number(a.use === 'hallway') - Number(b.use === 'hallway') || area(b.points) - area(a.points),
+    )[0]
+
   useEffect(() => {
-    pick.current = onPick
-  })
-  useEffect(() => {
-    const el = ref.current!
-    const f = () => pick.current(el.value)
-    el.addEventListener('change', f)
-    return () => el.removeEventListener('change', f)
+    const keys = (e: KeyboardEvent) => {
+      if (typing(e.target)) return
+      const mod = e.ctrlKey || e.metaKey,
+        k = e.key.toLowerCase(),
+        s = useEditor.getState()
+      if (mod && k === 'z') {
+        e.preventDefault()
+        if (e.shiftKey) s.redo()
+        else s.undo()
+      } else if (mod && k === 'y') {
+        e.preventDefault()
+        s.redo()
+      } else if (k === 'escape') {
+        s.cancel()
+        setTool('select')
+        s.select(null)
+      } else if ((k === 'delete' || k === 'backspace') && s.selection && s.selection.type !== 'wall') {
+        e.preventDefault()
+        s.change(plan.removeItem(s.scene!, s.selection.id))
+        s.select(null)
+      }
+    }
+    const leave = (e: BeforeUnloadEvent) => {
+      if (useEditor.getState().save !== 'saved') e.preventDefault()
+    }
+    window.addEventListener('keydown', keys)
+    window.addEventListener('beforeunload', leave)
+    return () => {
+      window.removeEventListener('keydown', keys)
+      window.removeEventListener('beforeunload', leave)
+    }
   }, [])
   useEffect(() => {
-    ref.current!.value = value
-  }, [value])
+    if (hint) {
+      const t = setTimeout(() => setHint(''), 5000)
+      return () => clearTimeout(t)
+    }
+  }, [hint])
+  useEffect(() => {
+    if (toast) {
+      const t = setTimeout(() => setToast(''), 6000)
+      return () => clearTimeout(t)
+    }
+  }, [toast])
+  const pickTool = (t: Tool) => {
+    setTool(t)
+    setHint('')
+    if (t !== 'select') select(null)
+  }
+  const tab = 'min-h-11 rounded-lg px-3 aria-pressed:bg-wine aria-pressed:text-white'
+  const step = 'grid min-h-11 place-items-center rounded-lg px-3 hover:bg-blush disabled:opacity-40'
+
   return (
-    <input
-      ref={ref}
-      type="color"
-      defaultValue={value}
-      aria-label={label}
-      className="h-12 w-full cursor-pointer rounded-lg border border-line bg-white p-1"
-    />
+    <div className="flex min-h-dvh flex-col lg:h-dvh">
+      <header className="flex flex-wrap items-center gap-x-2 gap-y-1 border-b border-line px-3 py-2">
+        <Link to="/app" className="btn px-3 text-wine underline">
+          Your work
+        </Link>
+        <h1 className="min-w-0 truncate text-xl">{project.name}</h1>
+        <button className="btn px-2 text-wine underline" onClick={() => setDialog('details')}>
+          Details
+        </button>
+        <p
+          role="status"
+          aria-label="Saving"
+          title={problem}
+          className={`mr-auto px-1 ${save === 'failed' ? 'font-medium text-wine' : 'text-mute'}`}
+        >
+          {SAVE[save]}
+          {save === 'failed' && (
+            <button className="ml-2 min-h-11 underline" onClick={() => void flush()}>
+              Try again
+            </button>
+          )}
+        </p>
+        <button className={step} disabled={!canUndo} onClick={undo}>
+          Undo
+        </button>
+        <button className={step} disabled={!canRedo} onClick={redo}>
+          Redo
+        </button>
+        <div role="group" aria-label="View" className="flex rounded-lg border border-line p-0.5">
+          {(['2d', '3d'] as const).map((m) => (
+            <button
+              key={m}
+              aria-pressed={mode === m}
+              onClick={() => {
+                setMode(m)
+                pickTool('select')
+              }}
+              className="min-h-10 rounded-md px-4 aria-pressed:bg-wine aria-pressed:text-white"
+            >
+              {m === '2d' ? '2D plan' : '3D'}
+            </button>
+          ))}
+        </div>
+        <button className="btn-main" onClick={() => setDialog('version')}>
+          Save a version
+        </button>
+      </header>
+      <main className="grid flex-1 lg:min-h-0 lg:grid-cols-[240px_minmax(0,1fr)_320px]">
+        {outline()}
+        <section className="relative row-start-1 flex h-[64svh] flex-col lg:row-auto lg:h-auto" aria-label="Design">
+          <div className="flex flex-wrap items-center gap-1 border-b border-line px-2 py-1.5 text-[15px]">
+            {mode === '2d' ? (
+              <>
+                <div role="group" aria-label="Tools" className="mr-auto flex flex-wrap gap-0.5">
+                  {TOOLS.map(([t, n]) => (
+                    <button key={t} aria-pressed={tool === t} onClick={() => pickTool(t)} className={tab}>
+                      {n}
+                    </button>
+                  ))}
+                </div>
+                <button className={step} onClick={() => setReset((n) => n + 1)}>
+                  Fit to screen
+                </button>
+              </>
+            ) : (
+              <>
+                <div role="group" aria-label="Camera" className="mr-auto flex flex-wrap gap-0.5">
+                  {VIEWS.map(([v, n]) => (
+                    <button key={v} aria-pressed={view === v} onClick={() => setView(v)} className={tab}>
+                      {n}
+                    </button>
+                  ))}
+                </div>
+                {scene.levels.length > 1 && view !== 'inside' && (
+                  <Toggle on={whole} set={setWhole}>
+                    All floors
+                  </Toggle>
+                )}
+                {view !== 'inside' && (
+                  <Toggle on={low} set={setLow}>
+                    Low walls
+                  </Toggle>
+                )}
+                <button className={step} onClick={() => setReset((n) => n + 1)}>
+                  Reset camera
+                </button>
+              </>
+            )}
+          </div>
+          <div className="relative flex-1 bg-wine-deep">
+            {mode === '2d' ? (
+              <PlanEditor tool={tool} fit={reset} onDone={() => setTool('select')} onHint={setHint} />
+            ) : rooms.length || all ? (
+              <Room3D
+                scene={scene}
+                level={all ? 'all' : level}
+                view={view}
+                low={low}
+                room={stand?.id}
+                reset={reset}
+                selected={selection}
+                onSelect={select}
+                label={`${project.name} in 3D. Drag to turn it.`}
+              >
+                <p className="absolute inset-0 grid place-items-center text-white">Loading the 3D view…</p>
+              </Room3D>
+            ) : (
+              <p className="absolute inset-0 grid place-items-center p-6 text-center text-white">
+                This floor is empty. Add a room, or draw one in the 2D plan.
+              </p>
+            )}
+            {(hint || HINT[tool]) && mode === '2d' && (
+              <p
+                role="status"
+                className="pointer-events-none absolute inset-x-0 bottom-4 mx-auto w-fit max-w-[90%] rounded-lg bg-ink px-4 py-2 text-center text-white"
+              >
+                {hint || HINT[tool]}
+              </p>
+            )}
+          </div>
+        </section>
+        <aside className="overflow-y-auto border-line p-5 lg:border-l" aria-label="Properties">
+          <Properties />
+        </aside>
+      </main>
+      <div
+        role="status"
+        aria-label="Messages"
+        className="pointer-events-none fixed inset-x-4 bottom-5 flex justify-center"
+      >
+        {toast && <p className="rounded-xl bg-ink px-5 py-3 text-white">{toast}</p>}
+      </div>
+      {dialog === 'version' && (
+        <VersionDialog
+          onClose={() => setDialog(null)}
+          onDone={(n) => {
+            setDialog(null)
+            setToast(`“${n}” is in your saved designs.`)
+          }}
+        />
+      )}
+      {dialog === 'details' && <DetailsDialog scene={scene} change={change} onClose={() => setDialog(null)} />}
+    </div>
+  )
+
+  function outline() {
+    return (
+      <nav className="overflow-y-auto border-line p-3 lg:border-r" aria-label="Floors and rooms">
+        <ul className="space-y-1">
+          {scene.levels
+            .map((_, i) => i)
+            .reverse()
+            .map((i) => (
+              <li key={i}>
+                <button
+                  aria-pressed={level === i}
+                  onClick={() => setLevel(i)}
+                  className="flex min-h-11 w-full items-center justify-between rounded-lg px-3 text-left font-semibold hover:bg-blush aria-pressed:bg-blush"
+                >
+                  {scene.levels[i].name}
+                  <span className="font-normal text-mute">{scene.rooms.filter((r) => r.level === i).length}</span>
+                </button>
+                {level === i && (
+                  <>
+                    <ul className="my-1 ml-3 border-l-2 border-line pl-1">
+                      {rooms.map((r) => (
+                        <li key={r.id}>
+                          <button
+                            aria-pressed={near === r.id}
+                            onClick={() => select({ type: 'room', id: r.id })}
+                            className="flex min-h-10 w-full items-baseline justify-between gap-2 rounded-lg px-3 py-2 text-left hover:bg-blush aria-pressed:bg-wine aria-pressed:text-white"
+                          >
+                            <span className="truncate">{r.name}</span>
+                            <span className="shrink-0 text-sm opacity-75">
+                              {formatArea(area(r.points), scene.units)}
+                            </span>
+                          </button>
+                        </li>
+                      ))}
+                    </ul>
+                    <div className="mb-3 ml-3 flex flex-wrap gap-x-3 px-3 text-wine">
+                      <button className="min-h-10 underline" onClick={addRoom}>
+                        Add a room
+                      </button>
+                      <button
+                        className="min-h-10 underline"
+                        onClick={() => {
+                          const name = prompt('Name of this floor', scene.levels[i].name)?.trim().slice(0, 80)
+                          if (name) change(plan.renameLevel(scene, i, name))
+                        }}
+                      >
+                        Rename floor
+                      </button>
+                      {scene.rooms.some((r) => r.level !== i) && (
+                        <button className="min-h-10 underline" onClick={() => change(plan.removeLevel(scene, i))}>
+                          Remove floor
+                        </button>
+                      )}
+                    </div>
+                  </>
+                )}
+              </li>
+            ))}
+        </ul>
+        {scene.levels.length < 20 && (
+          <div className="mt-2 grid gap-2 border-t border-line pt-3">
+            <button
+              className="btn-line w-full px-2"
+              onClick={() => {
+                change(plan.copyLevel(scene, level))
+                setLevel(scene.levels.length)
+              }}
+            >
+              Copy this floor on top
+            </button>
+            <button
+              className="btn-line w-full px-2"
+              onClick={() => {
+                change(plan.addLevel(scene))
+                setLevel(scene.levels.length)
+              }}
+            >
+              Add an empty floor
+            </button>
+          </div>
+        )}
+        {wrong.length > 0 && (
+          <div className="mt-4 rounded-lg bg-blush p-3" role="note">
+            <h2 className="font-semibold">Needs a look</h2>
+            <ul className="mt-1 space-y-1">
+              {wrong.slice(0, 5).map((w) => (
+                <li key={w.text}>
+                  <button
+                    className="text-left underline"
+                    onClick={() => {
+                      const r = scene.rooms.find((x) => x.id === w.room)
+                      if (r) {
+                        setLevel(r.level)
+                        select({ type: 'room', id: r.id })
+                      }
+                    }}
+                  >
+                    {w.text}
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
+      </nav>
+    )
+  }
+  function addRoom() {
+    const [s, id] = plan.addRoomBeside(scene, level)
+    change(s)
+    select({ type: 'room', id })
+    setReset((n) => n + 1)
+  }
+}
+const Toggle = ({ on, set, children }: { on: boolean; set: (v: boolean) => void; children: string }) => (
+  <label className="flex min-h-11 cursor-pointer items-center gap-2 px-2">
+    <input type="checkbox" checked={on} onChange={(e) => set(e.target.checked)} className="size-4 accent-wine" />
+    {children}
+  </label>
+)
+
+function VersionDialog({ onClose, onDone }: { onClose: () => void; onDone: (name: string) => void }) {
+  const [error, setError] = useState(''),
+    [busy, setBusy] = useState(false),
+    { project, flush } = useEditor.getState()
+  const submit = async (e: FormEvent<HTMLFormElement>) => {
+    e.preventDefault()
+    const name = String(new FormData(e.currentTarget).get('name')).trim()
+    if (!name) return setError('Give the version a name.')
+    setBusy(true)
+    try {
+      if (!(await flush())) throw new ApiError(0, 'Your last changes are not saved yet. Try again in a moment.')
+      await api.saveDesign(project!.id, name)
+      onDone(name)
+    } catch (x) {
+      setError(messageOf(x))
+      setBusy(false)
+    }
+  }
+  return (
+    <Dialog title="Save a version" onClose={onClose}>
+      <form onSubmit={submit}>
+        <p className="mb-4 text-mute">Keeps a copy of the design as it is now, so you can come back to it.</p>
+        <label className="block font-medium">
+          Name
+          <input
+            name="name"
+            autoFocus
+            maxLength={120}
+            placeholder="White marble idea"
+            className="field mt-1 font-normal"
+          />
+        </label>
+        <p role="alert" className="mt-3 font-medium text-wine empty:hidden">
+          {error}
+        </p>
+        <div className="mt-6 flex justify-end gap-3">
+          <button type="button" className="btn-line" onClick={onClose}>
+            Cancel
+          </button>
+          <button className="btn-main" disabled={busy}>
+            Save version
+          </button>
+        </div>
+      </form>
+    </Dialog>
+  )
+}
+function DetailsDialog({ scene, change, onClose }: { scene: Scene; change: (s: Scene) => void; onClose: () => void }) {
+  const project = useEditor((s) => s.project)!,
+    [error, setError] = useState(''),
+    [busy, setBusy] = useState(false)
+  const submit = async (e: FormEvent<HTMLFormElement>) => {
+    e.preventDefault()
+    const f = new FormData(e.currentTarget),
+      name = String(f.get('name')).trim(),
+      category = f.get('category') as Category,
+      units = f.get('units') as Units
+    if (!name) return setError('Give it a name.')
+    setBusy(true)
+    try {
+      if (name !== project.name || category !== project.category) await useEditor.getState().edit({ name, category })
+      if (units !== scene.units) change({ ...scene, units })
+      onClose()
+    } catch (x) {
+      setError(messageOf(x))
+      setBusy(false)
+    }
+  }
+  return (
+    <Dialog title="Project details" onClose={onClose}>
+      <form onSubmit={submit} className="space-y-4">
+        <label className="block font-medium">
+          Name
+          <input name="name" defaultValue={project.name} maxLength={120} className="field mt-1 font-normal" />
+        </label>
+        <label className="block font-medium">
+          Kind of space
+          <select name="category" defaultValue={project.category} className="field mt-1 font-normal">
+            {CATEGORY_KEYS.map((c) => (
+              <option key={c} value={c}>
+                {CATEGORIES[c]}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className="block font-medium">
+          Measure in
+          <select name="units" defaultValue={scene.units} className="field mt-1 font-normal">
+            {(['m', 'ft', 'in'] as const).map((u) => (
+              <option key={u} value={u}>
+                {UNIT_NAMES[u]}
+              </option>
+            ))}
+          </select>
+        </label>
+        <p role="alert" className="font-medium text-wine empty:hidden">
+          {error}
+        </p>
+        <div className="flex justify-end gap-3 pt-2">
+          <button type="button" className="btn-line" onClick={onClose}>
+            Cancel
+          </button>
+          <button className="btn-main" disabled={busy}>
+            Save details
+          </button>
+        </div>
+      </form>
+    </Dialog>
   )
 }

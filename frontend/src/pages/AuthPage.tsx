@@ -3,7 +3,6 @@ import { Link, Navigate, useSearchParams } from 'react-router'
 import { Logo } from '../components/Logo'
 import { isCategory } from '../engine/scene'
 import { api, ApiError, messageOf } from '../lib/api'
-import { STATIC } from '../lib/env'
 import { useAuth } from '../stores/auth'
 
 export default function AuthPage({ mode }: { mode: 'login' | 'register' }) {
@@ -15,7 +14,7 @@ export default function AuthPage({ mode }: { mode: 'login' | 'register' }) {
   const kind = params.get('new'),
     from = params.get('from')
   // Only paths inside the app, never another site
-  const next = isCategory(kind) ? `/app?new=${kind}` : from?.startsWith('/app') ? from : '/app'
+  const next = isCategory(kind) ? `/app/new?kind=${kind}` : from?.startsWith('/app') ? from : '/app'
   if (user) return <Navigate to={next} replace />
 
   async function submit(e: FormEvent<HTMLFormElement>) {
@@ -43,11 +42,6 @@ export default function AuthPage({ mode }: { mode: 'login' | 'register' }) {
         <Logo />
         <main className="m-auto w-full max-w-sm py-10">
           <h1 className="text-4xl">{signUp ? 'Create your account' : 'Log in'}</h1>
-          {STATIC && (
-            <p className="mt-5 rounded-lg bg-blush p-4">
-              This preview shows the website only. Accounts and projects need the full app running.
-            </p>
-          )}
           <form onSubmit={submit} className="mt-8 space-y-5">
             {signUp && (
               <label className="block font-medium">
@@ -80,7 +74,7 @@ export default function AuthPage({ mode }: { mode: 'login' | 'register' }) {
             <p role="alert" className="font-medium text-wine empty:hidden">
               {error}
             </p>
-            <button className="btn-main w-full" disabled={busy || STATIC}>
+            <button className="btn-main w-full" disabled={busy}>
               {busy ? 'One moment…' : signUp ? 'Create account' : 'Log in'}
             </button>
           </form>

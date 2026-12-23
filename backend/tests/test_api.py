@@ -7,7 +7,7 @@ from sqlalchemy import select
 from app.api.deps import COOKIE
 from app.core.db import SessionLocal, engine
 from app.main import app
-from app.models.tables import Base, LoginSession, User
+from app.models.tables import Base, LoginSession, Project, User
 
 
 def new(client, scene, name="Corner cafe", category="cafe"):
@@ -145,16 +145,51 @@ def test_saved_design_keeps_its_scene(make_user, scene):
 @pytest.mark.parametrize(
     "change",
     [
-        lambda s: s["rooms"].clear(),
-        lambda s: s["rooms"][0]["size"].update(length=0),
+        lambda s: s["levels"].clear(),
+        lambda s: s["rooms"][0].update(level=1),
+        lambda s: s["rooms"][0].update(height=1),
+        lambda s: s["rooms"][0]["points"].reverse(),
+        lambda s: s["rooms"][0].update(points=[[0, 0], [4, 0], [4, 4], [1, -1], [-3, 4]]),
         lambda s: s["rooms"][0]["floor"].update(color="red"),
         lambda s: s["rooms"].append(s["rooms"][0]),
         lambda s: s["objects"][0].update(room_id="missing"),
         lambda s: s["objects"][0].update(script="<script>"),
-        lambda s: s.update(version=2),
+        lambda s: s["openings"][0].update(host="missing"),
+        lambda s: s["openings"][0].update(wall=4),
+        lambda s: s["openings"][0].update(offset=3.9),
+        lambda s: s["openings"][0].update(sill=1),
+        lambda s: s["openings"][1].update(offset=1.8),
+        lambda s: s["stairs"][0].update(rotation=45),
+        lambda s: s.update(version=3),
+        lambda s: s.update(version=1),
     ],
 )
 def test_bad_scenes_are_refused(make_user, scene, change):
     change(scene)
     r = make_user().post("/api/projects", json={"name": "x", "category": "room", "scene": scene})
-    assert r.status_code == 422
+    assert r.status_code == 422, r.text
+
+
+def test_phase_1_projects_still_open(make_user, old_scene):
+    """Written straight to the database, the way phase 1 stored it."""
+    c = make_user()
+    with SessionLocal() as db:
+        owner = db.scalar(select(User.id))
+        db.add(Project(owner_id=owner, name="Old", category="room", scene=old_scene))
+        db.commit()
+    p = c.get("/api/projects").json()["items"][0]
+    room = p["scene"]["rooms"][0]
+    assert p["scene"]["version"] == 2 and room["height"] == 2.8
+    assert room["points"] == [[-2.5, -2], [2.5, -2], [2.5, 2], [-2.5, 2]]
+    assert [o["kind"] for o in p["scene"]["openings"]] == ["window", "door"]
+    assert p["scene"]["objects"][0]["kind"] == "sofa"
+    r = c.patch(f"/api/projects/{p['id']}", json={"scene": p["scene"], "category": "home"})
+    assert r.status_code == 200 and r.json()["category"] == "home"
+
+
+def test_open_one_saved_design(make_user, scene):
+    a, b = make_user(), make_user("bo@example.com")
+    p = new(a, scene)
+    d = a.post(f"/api/projects/{p['id']}/designs", json={"name": "v1"}).json()
+    assert a.get(f"/api/designs/{d['id']}").json()["scene"] == p["scene"]
+    assert b.get(f"/api/designs/{d['id']}").status_code == 404
