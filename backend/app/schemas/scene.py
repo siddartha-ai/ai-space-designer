@@ -9,6 +9,7 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 Id = Annotated[str, Field(min_length=1, max_length=40, pattern=r"^[A-Za-z0-9_-]+$")]
 Key = Annotated[str, Field(min_length=1, max_length=40, pattern=r"^[a-z0-9-]+$")]
 Colour = Annotated[str, Field(pattern=r"^#[0-9a-f]{6}$")]
+Scale = Annotated[float, Field(ge=0.1, le=10, allow_inf_nan=False)]
 Metres = Annotated[float, Field(ge=-500, le=500, allow_inf_nan=False)]
 
 
@@ -89,6 +90,8 @@ class Opening(Strict):
     width: Annotated[float, Field(ge=0.3, le=20, allow_inf_nan=False)]
     height: Annotated[float, Field(ge=0.3, le=20, allow_inf_nan=False)]
     sill: Annotated[float, Field(ge=0, le=19, allow_inf_nan=False)] = 0
+    style: Literal["standard", "double", "sliding", "glass", "full"] = "standard"
+    frame: Colour | None = None
 
 
 class Stairs(Strict):
@@ -112,6 +115,9 @@ class SceneObject(Strict):
     z: Metres
     rotation: Annotated[float, Field(ge=-360, le=360, allow_inf_nan=False)] = 0
     color: Colour | None = None
+    # how much bigger or smaller than its usual size: width, height, depth
+    scale: tuple[Scale, Scale, Scale] = (1, 1, 1)
+    locked: bool = False
 
 
 class Lighting(Strict):

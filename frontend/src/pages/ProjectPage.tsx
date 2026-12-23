@@ -1,20 +1,26 @@
-import { useEffect, useState, type FormEvent } from 'react'
+import { useEffect, useMemo, useState, type FormEvent } from 'react'
 import { Link, useParams, useSearchParams } from 'react-router'
 import { AppHeader } from '../components/AppHeader'
 import { Dialog } from '../components/Dialog'
+import { Library } from '../components/Library'
 import { PlanEditor, type Tool } from '../components/PlanEditor'
 import { Properties } from '../components/Properties'
 import { Room3D } from '../components/Room3D'
-import type { CameraView } from '../engine/SceneView'
-import { area, problems } from '../engine/geometry'
+import type { CameraView, Edit3D } from '../engine/SceneView'
+import { area, inside, problems, worldPoints } from '../engine/geometry'
 import * as plan from '../engine/plan'
 import { QUALITIES, useQuality, type Quality } from '../engine/quality'
 import {
   CATEGORIES,
   CATEGORY_KEYS,
   formatArea,
+  hangs,
+  OPENINGS,
   UNIT_NAMES,
   type Category,
+  type Kind,
+  type OpeningType,
+  type Point,
   type Scene,
   type Units,
 } from '../engine/scene'
@@ -35,8 +41,14 @@ const TOOLS: [Tool, string][] = [
   ['window', 'Window'],
   ['opening', 'Opening'],
   ['stairs', 'Stairs'],
+  ['measure', 'Measure'],
 ]
-const HINT: Record<Tool, string> = {
+/** The styles offered once Door or Window is picked */
+const STYLES: OpeningType[][] = [
+  ['door', 'double', 'sliding', 'glass'],
+  ['window', 'slidingwindow', 'full'],
+]
+const HINT: Partial<Record<Tool, string>> = {
   select: '',
   room: 'Drag from one corner of the new room to the opposite one.',
   hallway: 'Drag from one corner of the hallway to the opposite one.',
@@ -45,7 +57,9 @@ const HINT: Record<Tool, string> = {
   window: 'Click on a wall to place a window.',
   opening: 'Click on a wall to place an open passage.',
   stairs: 'Click in a room to place stairs to the floor above.',
+  measure: 'Drag from one point to the other to measure.',
 }
+const isStyle = (t: Tool) => STYLES.some((s) => s.includes(t as OpeningType))
 const SAVE = { saved: 'Saved', waiting: 'Saving…', saving: 'Saving…', failed: 'Not saved' }
 const typing = (t: EventTarget | null) =>
   t instanceof HTMLElement &&
@@ -194,7 +208,10 @@ function Editor() {
   const [mode, setMode] = useState<'3d' | '2d'>('3d'),
     [view, setView] = useState<CameraView>('cutaway'),
     [whole, setWhole] = useState(false),
-    [low, setLow] = useState(scene.rooms.length > 1)
+    [low, setLow] = useState(scene.rooms.length > 1),
+    [measuring, setMeasuring] = useState(false),
+    [useGrid, setUseGrid] = useState(true),
+    [side, setSide] = useState<'rooms' | 'furniture'>('rooms')
   const [tool, setTool] = useState<Tool>('select'),
     [hint, setHint] = useState(''),
     [reset, setReset] = useState(0),
@@ -204,12 +221,41 @@ function Editor() {
     wrong = problems(scene)
   const all = whole && view !== 'inside' && scene.levels.length > 1
   // the room to stand in: the picked one, otherwise the biggest on this floor
-  const near = selection?.type === 'room' || selection?.type === 'wall' ? selection.id : undefined
+  const near =
+    selection?.type === 'room' || selection?.type === 'wall'
+      ? selection.id
+      : selection?.type === 'object'
+        ? scene.objects.find((o) => o.id === selection.id)?.room_id
+        : undefined
   const stand =
     rooms.find((r) => r.id === near) ??
     [...rooms].sort(
       (a, b) => Number(a.use === 'hallway') - Number(b.use === 'hallway') || area(b.points) - area(a.points),
     )[0]
+
+  /** Puts furniture at a point on the plan, or at a good place in the room that is picked. */
+  const add = (kind: Kind, at?: Point) => {
+    const s = useEditor.getState().scene!,
+      into = at ? s.rooms.find((r) => r.level === level && inside(at, worldPoints(r))) : stand
+    if (!into) return setToast('Drop it inside a room.')
+    const [next, id] = plan.addObject(s, kind, into.id, at)
+    change(next)
+    select({ type: 'object', id })
+  }
+  const edit = useMemo<Edit3D>(() => {
+    const { change, commit } = useEditor.getState()
+    return {
+      move: (id, { x, z, y }, free) =>
+        change((s) => {
+          const o = s.objects.find((q) => q.id === id)!,
+            to = plan.moveObject(s, id, x, z, free)
+          return y !== undefined && hangs(o.kind) ? plan.editObject(to, id, { y }) : to
+        }, true),
+      turn: (id, rotation) => change((s) => plan.editObject(s, id, { rotation }), true),
+      done: commit,
+      drop: () => {},
+    }
+  }, [])
 
   useEffect(() => {
     const keys = (e: KeyboardEvent) => {
@@ -230,8 +276,26 @@ function Editor() {
         s.select(null)
       } else if ((k === 'delete' || k === 'backspace') && s.selection && s.selection.type !== 'wall') {
         e.preventDefault()
-        s.change(plan.removeItem(s.scene!, s.selection.id))
+        const next = plan.removeItem(s.scene!, s.selection.id),
+          gone = next.objects.length < s.scene!.objects.length || s.selection.type !== 'object'
+        if (!gone) return setToast('It is locked in place. Unlock it first.')
+        s.change(next)
         s.select(null)
+      } else if (s.selection?.type === 'object') {
+        const o = s.scene!.objects.find((x) => x.id === (s.selection as { id: string }).id)!,
+          room = s.scene!.rooms.find((r) => r.id === o.room_id)!,
+          way = { arrowleft: [-1, 0], arrowright: [1, 0], arrowup: [0, -1], arrowdown: [0, 1] }[k]
+        if (way) {
+          e.preventDefault()
+          const by = e.shiftKey ? 0.25 : 0.05
+          s.change(plan.moveObject(s.scene!, o.id, room.x + o.x + way[0] * by, room.z + o.z + way[1] * by, true))
+        } else if (k === 'r' && !mod) s.change(plan.editObject(s.scene!, o.id, { rotation: o.rotation + 90 }))
+        else if (k === 'd' && mod) {
+          e.preventDefault()
+          const [next, id] = plan.duplicateObject(s.scene!, o.id)
+          s.change(next)
+          s.select({ type: 'object', id })
+        }
       }
     }
     const leave = (e: BeforeUnloadEvent) => {
@@ -261,6 +325,12 @@ function Editor() {
     setHint('')
     if (t !== 'select') select(null)
   }
+  const note =
+    mode === '2d'
+      ? hint || HINT[tool] || (isStyle(tool) ? 'Click on a wall to place it.' : '')
+      : measuring
+        ? 'Click on two points to measure between them.'
+        : ''
   const tab = 'min-h-11 rounded-lg px-3 aria-pressed:bg-wine aria-pressed:text-white'
   const step = 'grid min-h-11 place-items-center rounded-lg px-3 hover:bg-blush disabled:opacity-40'
 
@@ -312,19 +382,47 @@ function Editor() {
           Save a version
         </button>
       </header>
-      <main className="grid flex-1 lg:min-h-0 lg:grid-cols-[240px_minmax(0,1fr)_320px]">
-        {outline()}
+      <main className="grid flex-1 lg:min-h-0 lg:grid-cols-[272px_minmax(0,1fr)_320px]">
+        <div className="flex min-h-0 flex-col border-line lg:border-r">
+          <div role="group" aria-label="List" className="flex border-b border-line p-1.5">
+            {(['rooms', 'furniture'] as const).map((s) => (
+              <button
+                key={s}
+                aria-pressed={side === s}
+                onClick={() => setSide(s)}
+                className="min-h-10 flex-1 rounded-lg capitalize aria-pressed:bg-wine aria-pressed:text-white"
+              >
+                {s}
+              </button>
+            ))}
+          </div>
+          {side === 'rooms' ? (
+            outline()
+          ) : (
+            <section aria-label="Furniture library" className="overflow-y-auto p-3">
+              <Library units={scene.units} room={stand?.name} onAdd={add} />
+            </section>
+          )}
+        </div>
         <section className="relative row-start-1 flex h-[64svh] flex-col lg:row-auto lg:h-auto" aria-label="Design">
           <div className="flex flex-wrap items-center gap-1 border-b border-line px-2 py-1.5 text-[15px]">
             {mode === '2d' ? (
               <>
                 <div role="group" aria-label="Tools" className="mr-auto flex flex-wrap gap-0.5">
                   {TOOLS.map(([t, n]) => (
-                    <button key={t} aria-pressed={tool === t} onClick={() => pickTool(t)} className={tab}>
+                    <button
+                      key={t}
+                      aria-pressed={tool === t || STYLES.some((s) => s[0] === t && s.includes(tool as OpeningType))}
+                      onClick={() => pickTool(t)}
+                      className={tab}
+                    >
                       {n}
                     </button>
                   ))}
                 </div>
+                <Toggle on={useGrid} set={setUseGrid}>
+                  Grid
+                </Toggle>
                 <button className={step} onClick={() => setReset((n) => n + 1)}>
                   Fit to screen
                 </button>
@@ -348,6 +446,9 @@ function Editor() {
                     Low walls
                   </Toggle>
                 )}
+                <button aria-pressed={measuring} onClick={() => setMeasuring(!measuring)} className={tab}>
+                  Measure
+                </button>
                 <PictureQuality />
                 <button className={step} onClick={() => setReset((n) => n + 1)}>
                   Reset camera
@@ -357,7 +458,14 @@ function Editor() {
           </div>
           <div className="relative flex-1 bg-stage">
             {mode === '2d' ? (
-              <PlanEditor tool={tool} fit={reset} onDone={() => setTool('select')} onHint={setHint} />
+              <PlanEditor
+                tool={tool}
+                fit={reset}
+                useGrid={useGrid}
+                onDone={() => setTool('select')}
+                onHint={setHint}
+                onDrop={add}
+              />
             ) : rooms.length || all ? (
               <Room3D
                 scene={scene}
@@ -368,6 +476,8 @@ function Editor() {
                 reset={reset}
                 selected={selection}
                 onSelect={select}
+                edit={{ ...edit, drop: add }}
+                measuring={measuring}
                 label={`${project.name} in 3D. Drag to turn it.`}
               >
                 <p className="absolute inset-0 grid place-items-center text-ink">Loading the 3D view…</p>
@@ -377,12 +487,25 @@ function Editor() {
                 This floor is empty. Add a room, or draw one in the 2D plan.
               </p>
             )}
-            {(hint || HINT[tool]) && mode === '2d' && (
+            {mode === '2d' && isStyle(tool) && (
+              <div
+                role="group"
+                aria-label="Style"
+                className="absolute top-2 left-2 flex flex-wrap gap-0.5 rounded-xl border border-line bg-white p-1"
+              >
+                {STYLES.find((s) => s.includes(tool as OpeningType))!.map((t) => (
+                  <button key={t} aria-pressed={tool === t} onClick={() => pickTool(t)} className={tab}>
+                    {OPENINGS[t].name}
+                  </button>
+                ))}
+              </div>
+            )}
+            {note && (
               <p
                 role="status"
                 className="pointer-events-none absolute inset-x-0 bottom-4 mx-auto w-fit max-w-[90%] rounded-lg bg-ink px-4 py-2 text-center text-white"
               >
-                {hint || HINT[tool]}
+                {note}
               </p>
             )}
           </div>
@@ -413,7 +536,7 @@ function Editor() {
 
   function outline() {
     return (
-      <nav className="overflow-y-auto border-line p-3 lg:border-r" aria-label="Floors and rooms">
+      <nav className="overflow-y-auto p-3" aria-label="Floors and rooms">
         <ul className="space-y-1">
           {scene.levels
             .map((_, i) => i)
