@@ -4,11 +4,12 @@ Everything repeats without a seam and is drawn here from noise, so there is no l
 Per finish: NAME-map.webp holds two grey pictures, one above the other: brightness (grey 0.8 is "as chosen")
 and roughness. NAME-normal.webp holds the relief. NAME-over.webp, if any, holds veins, chips or joints.
 """
+import math
 import sys
 from pathlib import Path
 
 import numpy as np
-from PIL import Image
+from PIL import Image, ImageDraw
 from scipy.ndimage import distance_transform_edt, gaussian_filter, map_coordinates
 
 OUT = Path(__file__).parent.parent / "frontend" / "public" / "materials"
@@ -16,8 +17,9 @@ S = 1024
 Y, X = np.mgrid[0:S, 0:S].astype(np.float32)
 
 
-def noise(rng, beta=2.0, sx=1.0, sy=1.0, low=0.0, high=1e9, size=S):
+def noise(rng, beta=2.0, sx=1.0, sy=1.0, low=0.0, high=1e9, size=None):
     """Seamless noise with mean 0 and deviation 1. sx and sy above 1 stretch it along x and y."""
+    size = size or S
     fy, fx = np.fft.fftfreq(size)[:, None] * size * sy, np.fft.rfftfreq(size)[None] * size * sx
     f = np.hypot(fx, fy)
     f[0, 0] = 1
@@ -179,35 +181,171 @@ def terrazzo():
     save("terrazzo", 0.8 + base * 0.012, 0.2 + base * 0.01, base * 0.05, 1, (np.clip(rgb, 0, 1), a))
 
 
-def grain(rng):
-    """Boards sawn from a log, running along x: rings, fibres and pores."""
-    slow, wob = noise(rng, 3.0, 5, 1.0, high=30), noise(rng, 2.4, 6, 1.0, high=90)
-    ring = Y / S * 46 + slow * 3.4 + wob * 0.3
+def big(n):
+    """Draws the next finish n pixels wide."""
+    global S, X, Y
+    S = n
+    Y, X = np.mgrid[0:S, 0:S].astype(np.float32)
+
+
+def line(rng, n, low, high):
+    """Seamless noise along one side."""
+    f = np.fft.rfftfreq(n) * n
+    a = np.where((f >= low) & (f <= high), np.maximum(f, 1) ** -1.2, 0)
+    v = np.fft.irfft(np.fft.rfft(rng.standard_normal(n)) * a, n)
+    return (v / v.std()).astype(np.float32)
+
+
+def grain(rng, w, h, px, flat):
+    """One board cut from a log, running along x. px: pixels in a metre. flat: cut near the middle, which shows arches.
+
+    Repeats along x when w is the whole picture.
+    """
+    x, y = np.arange(w), np.arange(h, dtype=np.float32) / px
+    wide = h / px
+    # how far this cut passes from the heart of the tree, along the board
+    deep = (0.012 + 0.03 * (1 + line(rng, S, 1, 2)[x] * 0.7) if flat else rng.uniform(0.12, 0.2) + 0.004 * line(rng, S, 1, 2)[x])
+    mid = wide * rng.uniform(0.3, 0.7) if flat else -rng.uniform(0.02, 0.12)
+    # the fibres wander a little, more slowly than they are wide
+    a, b = line(rng, S, 1, 5)[x] * 0.0022, line(rng, S, 1, 7)[x] * 0.0016
+    t = (y / wide)[:, None]
+    r = np.hypot(y[:, None] - mid + a * (1 - t) + b * t, deep)
+    r = r + np.interp(r, np.linspace(0, 0.5, 90), rng.uniform(-1, 1, 90)) * 0.0016  # good and bad years
+    fine = noise(rng, 1.0, 26, 1, low=2)[:h][:, x] if h <= S else 0
+    ring = r * (240 if flat else 330) + fine * 0.05
     saw = ring % 1.0
-    early = np.where(saw < 0.82, saw / 0.82, (1 - saw) / 0.18) ** 2.2
-    fibre, pore = noise(rng, 0.7, 30, 1.0, low=3), noise(rng, 0.3, 22, 1.0, low=20)
-    return 0.8 - early * 0.13 + fibre * 0.022 + slow * 0.02 - np.clip(pore - 1.4, 0, 2) * 0.09, np.clip(pore - 1.4, 0, 2)
+    late = np.clip(saw * 1.25, 0, 1) ** 2 * np.clip((1 - saw) * 9, 0, 1)
+    year = np.interp(ring, np.arange(400), rng.uniform(0.35, 1, 400))
+    fibre = noise(rng, 0.5, 46, 1, low=6)[:h][:, x]
+    pore = np.clip(noise(rng, 0.25, 20, 1, low=30)[:h][:, x] - 1.25, 0, 1.6) * (0.35 + 0.9 * (saw < 0.42))
+    cloud = noise(rng, 2.6, 5, 1)[:h][:, x]
+    return 0.81 - late * year * 0.085 + fibre * 0.017 + cloud * 0.016 - pore * 0.13, pore
 
 
-def boards(name, seed, place, tone=0.075, gap=1.6, rough=0.42):
-    """place gives, for every board, x, y, width, height and whether it stands upright, in pixels."""
+def boards(name, seed, place, metres, tone=0.06, gap=1.6, rough=0.42, flat=0.5, n=2048):
+    """place gives, for every board, x, y, width, height and whether it stands upright, in pixels. metres: how wide the picture is."""
+    big(n)
     rng = np.random.default_rng(seed)
-    fields = [grain(rng) for _ in range(3)]
     shade, pores, d = (np.zeros((S, S), np.float32) for _ in range(3))
     for x, y, w, h, up in place(rng):
-        f, p = fields[rng.integers(3)]
         W, H = (h, w) if up else (w, h)
         ix, iy = np.arange(W), np.arange(H)
-        ox, oy = rng.integers(0, S, 2)
-        pick = np.ix_((iy * rng.choice([-1, 1]) + oy) % S, (ix * rng.choice([-1, 1]) + ox) % S)
-        a, b = f[pick] + rng.uniform(-tone, tone), p[pick]
+        a, b = grain(rng, W, H, S / metres, rng.random() < flat)
+        a = a + rng.uniform(-tone, tone)
         e = np.minimum(np.minimum.outer(iy, ix), np.minimum.outer(iy[::-1], ix[::-1])).astype(np.float32)
         if up:
             a, b, e = a.T, b.T, e.T
         to = np.ix_((np.arange(h) + y) % S, (np.arange(w) + x) % S)
         shade[to], pores[to], d[to] = a, b, e
     j = joint(d, gap)
-    save(name, shade * (1 - j * 0.55), rough + pores * 0.15 + (0.8 - shade) * 0.3 + j * 0.4, np.minimum(d, 3) * 0.5 - pores * 0.35, 0.6)
+    save(name, shade * (1 - j * 0.6), rough + pores * 0.12 + (0.8 - shade) * 0.35 + j * 0.4, np.minimum(d, 3) * 0.5 - pores * 0.35, 0.6)
+    big(1024)
+
+
+def veneer():
+    """Oak veneer without joints: leaves cut one after the other and opened like a book, so they mirror each other."""
+    big(2048)
+    rng = np.random.default_rng(44)
+    a, p = grain(rng, S, S // 4, S / 1.3, True)
+    b, q = grain(rng, S, S // 4, S / 1.3, False)
+    # from an arched leaf into a straight one and back
+    t = np.clip((np.arange(S // 4) / (S // 4) - 0.55) * 4, 0, 1)[:, None]
+    c, r = a * (1 - t) + b * t, p * (1 - t) + q * t
+    b2, q2 = grain(rng, S, S // 4, S / 1.3, False)
+    u = np.clip(np.arange(S // 4) / 60, 0, 1)[:, None]
+    low, lowp = c[::-1] * (1 - u) + b2 * u, r[::-1] * (1 - u) + q2 * u
+    half, halfp = np.vstack([c, low]), np.vstack([r, lowp])
+    shade, pores = np.vstack([half, half[::-1]]), np.vstack([halfp, halfp[::-1]])
+    save("grain", shade, 0.42 + pores * 0.12 + (0.8 - shade) * 0.35, -pores * 0.35, 0.6)
+    big(1024)
+
+
+def slab():
+    """One large slab of white marble with dark veins, 2.4 by 2.6 m. Not a repeating picture, and in its own colours."""
+    n = 2048
+    big(n)
+    rng = np.random.default_rng(78)
+    bend = noise(rng, 3.0, high=10), noise(rng, 3.0, high=10)
+    fine = noise(rng, 2.2, low=8, high=300), noise(rng, 2.2, low=8, high=300)
+    layers = {k: Image.new("L", (n, n), 0) for k in ("core", "halo")}
+    draw = {k: ImageDraw.Draw(v) for k, v in layers.items()}
+
+    def crack(x, y, way, length, width, dark, depth):
+        """A vein that wanders, swells and splits."""
+        turn, step = 0.0, 7
+        swell = line(rng, 512, 1, 14)
+        for i in range(int(length / step)):
+            turn = turn * 0.93 + rng.normal(0, 0.05)
+            a = way + turn
+            x2, y2 = x + np.cos(a) * step, y + np.sin(a) * step
+            end = min(1, (length / step - i) / 30, (i + 4) / 14)
+            w = max(0.6, width * np.exp(swell[i % 512] * 0.6) * end)
+            tone = int(255 * dark * np.clip(0.75 + 0.25 * swell[(i * 3) % 512], 0.25, 1) * end)
+            draw["halo"].line((x, y, x2, y2), fill=int(tone * 0.8), width=int(w * 3 + 6))
+            draw["core"].line((x, y, x2, y2), fill=tone, width=max(1, int(round(w))))
+            if depth and rng.random() < (0.03 if depth > 1 else 0.02):
+                crack(x2, y2, a + rng.choice([-1, 1]) * rng.uniform(0.25, 0.95), length * rng.uniform(0.15, 0.5), w * rng.uniform(0.3, 0.6), dark * rng.uniform(0.5, 0.95), depth - 1)
+            x, y = x2, y2
+
+    for x, y, way, w, d in ((-60, 420, 0.62, 12, 1), (-60, 1250, 0.5, 9, 0.95), (500, -60, 0.8, 9, 0.9), (1280, -60, 0.72, 7, 0.8), (-60, 1800, 0.4, 7, 0.85), (300, 2100, -0.75, 5, 0.6), (1300, 2100, -0.95, 4, 0.55)):
+        crack(x, y, way, 3100, w, d, 2)
+    for _ in range(16):
+        crack(rng.uniform(0, n), rng.uniform(0, n), rng.normal(0.6, 0.35), rng.uniform(300, 900), 2, 0.4, 1)
+    core, halo = (np.asarray(layers[k], np.float32) / 255 for k in ("core", "halo"))
+    core, halo = gaussian_filter(core, 0.9), gaussian_filter(halo, 13)
+    dx, dy = bend[0] * 22 + fine[0] * 3.2, bend[1] * 22 + fine[1] * 3.2
+    core, halo = (map_coordinates(q, [np.clip(Y + dy, 0, n - 1), np.clip(X + dx, 0, n - 1)], order=1) for q in (core, halo))
+    speck = np.clip(0.9 + noise(rng, 0.8, low=20) * 0.12, 0, 1.2)
+    base = np.array([0.93, 0.925, 0.915], np.float32) + (noise(rng, 2.6) * 0.013)[..., None]
+    grey, dark = np.array([0.6, 0.58, 0.56]), np.array([0.15, 0.135, 0.13])
+    rgb = base + (grey - base) * np.clip(halo * 0.9 + np.clip(noise(rng, 2.8) - 0.6, 0, 1) * 0.12, 0, 0.8)[..., None]
+    rgb = rgb + (dark - rgb) * np.clip(core * speck, 0, 0.95)[..., None]
+    Image.fromarray((np.clip(rgb, 0, 1) * 255).astype(np.uint8)).save(OUT / "slab.webp", quality=86, method=6)
+    print("slab")
+    big(1024)
+
+
+def oakpanel():
+    """Large sheets of oak veneer from floor to ceiling, with thin dark joints between them."""
+    boards("oakpanel", 52, lambda r: [(i * S // 4, 0, S // 4, S, True) for i in range(4)], 2.4, 0.03, 5, 0.5, 0.6)
+
+
+def georug():
+    """A cut-pile rug of sewn triangles and diamonds, 3 by 2.2 m, each piece brushed its own way."""
+    w, h, k = 2048, 1502, 2048 / 3
+    rng = np.random.default_rng(61)
+    y, x = np.mgrid[0:h, 0:w].astype(np.float32)
+    big(2048)
+    pile, soft = noise(rng, 0.5, low=60)[:h], noise(rng, 2.4)[:h]
+    big(1024)
+    cell = 0.75 * k
+    rgb, seam = np.zeros((h, w, 3), np.float32), np.full((h, w), 99.0, np.float32)
+    tones = np.array([[196, 184, 166], [180, 165, 145], [210, 201, 187], [166, 151, 132], [202, 190, 170], [217, 209, 196]]) / 255
+    for i in range(4):
+        for j in range(3):
+            u, v = x - i * cell, y - j * cell
+            on = (u >= 0) & (u < cell) & (v >= 0) & (v < cell)
+            # every square is cut from a point near its middle to its corners and to the middles of some sides
+            cx, cy = cell * (0.5 + rng.uniform(-0.16, 0.16)), cell * (0.5 + rng.uniform(-0.16, 0.16))
+            ends = [(0, 0), (cell, 0), (cell, cell), (0, cell)]
+            ends += [e for e in ((cell / 2, 0), (cell, cell / 2), (cell / 2, cell), (0, cell / 2)) if rng.random() < 0.75]
+            ang = np.sort([math.atan2(b - cy, a - cx) for a, b in ends])
+            part = np.searchsorted(ang, np.arctan2(v - cy, u - cx)) % len(ang)
+            tone = tones[rng.integers(0, len(tones), len(ang))] * rng.uniform(0.95, 1.05, (len(ang), 1))
+            brush = rng.uniform(-0.05, 0.05, len(ang))
+            rgb[on] = (tone[part] * (1 + brush[part] * 0.8)[..., None])[on]
+            d = np.minimum(np.minimum(u, cell - u), np.minimum(v, cell - v))
+            for a, b in ends:
+                n = math.hypot(a - cx, b - cy)
+                along = ((u - cx) * (a - cx) + (v - cy) * (b - cy)) / n
+                d = np.where(along > 0, np.minimum(d, np.abs((u - cx) * (b - cy) - (v - cy) * (a - cx)) / n), d)
+            seam[on] = np.minimum(seam, d)[on]
+    s = np.exp(-((seam / 4.5) ** 2))
+    rgb = rgb * (1 + pile * 0.045 + soft * 0.02)[..., None] * (1 - 0.3 * s)[..., None]
+    Image.fromarray((np.clip(rgb, 0, 1) * 255).astype(np.uint8)).save(OUT / "georug.webp", quality=84, method=6)
+    n = normal(pile * 0.7 - s * 5, 0.5)
+    Image.fromarray(((n * 0.5 + 0.5) * 255).astype(np.uint8)).resize((w // 2, h // 2)).save(OUT / "georug-normal.webp", quality=80, method=6)
+    print("georug")
 
 
 def planks(rng):
@@ -358,8 +496,8 @@ ALL = {
     "tile": lambda: tiles("tile", 9, 6, 3, 0.012, 0.004, 0.24, 0.12),
     "zellige": lambda: tiles("zellige", 10, 8, 2.5, 0.075, 0.03, 0.14, 0.55),
     "terracotta": lambda: tiles("terracotta", 11, 6, 6, 0.075, 0.03, 0.78, 0.3),
-    "wood": lambda: boards("wood", 41, planks), "herringbone": lambda: boards("herringbone", 42, herring, 0.09),
-    "panel": lambda: boards("panel", 43, panels, 0.05, 6, 0.5), "grain": lambda: boards("grain", 44, lambda r: [(0, 0, S, S, False)], 0, 0.01),
+    "wood": lambda: boards("wood", 41, planks, 2.2), "herringbone": lambda: boards("herringbone", 42, herring, 0.96, 0.07),
+    "panel": lambda: boards("panel", 43, panels, 1.6, 0.045, 8, 0.5), "grain": veneer, "slab": slab, "oakpanel": oakpanel, "georug": georug,
     "brick": brick, "subway": subway, "stone": stone, "concrete": concrete, "plaster": plaster, "paint": paint,
     "carpet": carpet, "fabric": fabric, "metal": metal, "leather": leather,
 }

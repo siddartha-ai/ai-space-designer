@@ -10,12 +10,14 @@ import type { Room } from './scene'
 import { arrived, onArrival } from './textures'
 
 /* ---------- surroundings ---------- */
-const skies: Record<'day' | 'evening', () => Promise<{ default: string }>> = {
+type Sky = 'day' | 'evening' | 'garden'
+const skies: Record<Sky, () => Promise<{ default: string }>> = {
   day: () => import('@pmndrs/assets/hdri/apartment.exr'),
   evening: () => import('@pmndrs/assets/hdri/night.exr'),
+  garden: () => import('@pmndrs/assets/hdri/park.exr'),
 }
 const loaded = new Map<string, Promise<THREE.Texture | null>>()
-function sky(name: 'day' | 'evening') {
+function sky(name: Sky) {
   let p = loaded.get(name)
   if (!p) {
     p = skies[name]()
@@ -70,6 +72,25 @@ export function Surroundings({ evening, inside }: { evening: boolean; inside: bo
       live = false
     }
   }, [scene, evening])
+  // what is seen through the windows, a little out of focus
+  useEffect(() => {
+    if (!inside) return
+    let live = true
+    const plain = new THREE.Color(evening ? '#26304f' : '#d3e8f3')
+    scene.background = plain
+    void sky(evening ? 'evening' : 'garden').then((t) => {
+      if (!live || !t) return
+      scene.background = t
+      scene.backgroundBlurriness = 0.035
+      scene.backgroundIntensity = evening ? 0.5 : 3.2
+      scene.backgroundRotation.y = 2.4
+      arrived()
+    })
+    return () => {
+      live = false
+      scene.background = null
+    }
+  }, [scene, evening, inside])
   return null
 }
 
@@ -171,13 +192,13 @@ const SHADE = /* glsl */ `
     vec3 p = at(vUv), a = at(vUv + vec2(texel.x, 0.0)) - p, b = p - at(vUv - vec2(texel.x, 0.0)), c = at(vUv + vec2(0.0, texel.y)) - p, d = p - at(vUv - vec2(0.0, texel.y));
     vec3 n = normalize(cross(abs(a.z) < abs(b.z) ? a : b, abs(c.z) < abs(d.z) ? c : d));
     float turn = 6.2832 * fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))), size = min(0.18, reach * focal / -p.z * 0.5), sum = 0.0;
-    for (int i = 0; i < 16; i++) {
-      float k = (float(i) + 0.5) / 16.0, t = turn + float(i) * 2.399963;
+    for (int i = 0; i < 24; i++) {
+      float k = (float(i) + 0.5) / 24.0, t = turn + float(i) * 2.399963;
       vec2 uv = vUv + vec2(cos(t) * texel.x / texel.y, sin(t)) * size * k;
       vec3 v = at(uv) - p; float dd = dot(v, v);
       sum += max(0.0, dot(v, n) - 0.0025 * -p.z - 0.006) / (dd + 0.004) * smoothstep(reach * reach, reach * reach * 0.2, dd);
     }
-    gl_FragColor = vec4(clamp(1.0 - sum * reach * 0.21, 0.0, 1.0), 0.0, 0.0, 1.0);
+    gl_FragColor = vec4(clamp(1.0 - sum * reach * 0.14, 0.0, 1.0), 0.0, 0.0, 1.0);
   }`
 const MERGE = /* glsl */ `
   varying vec2 vUv;
@@ -185,7 +206,7 @@ const MERGE = /* glsl */ `
   float dist(vec2 uv) { float z = texture2D(depth, uv).r * 2.0 - 1.0; return 2.0 * near * far / (far + near - z * (far - near)); }
   void main() {
     vec4 c = texture2D(color, vUv); float z = dist(vUv), sum = 0.0, all = 0.0;
-    for (int x = -2; x <= 2; x++) for (int y = -2; y <= 2; y++) {
+    for (int x = -3; x <= 3; x++) for (int y = -3; y <= 3; y++) {
       vec2 uv = vUv + vec2(float(x), float(y)) * texel; float w = exp(-abs(dist(uv) - z) * 60.0 / z) + 1e-4;
       sum += texture2D(shade, uv).r * w; all += w;
     }
@@ -239,7 +260,7 @@ export function SoftShading({ quality }: { quality: Quality }) {
         texel: { value: texel },
         near: { value: 0.1 },
         far: { value: 100 },
-        amount: { value: 0.8 },
+        amount: { value: 0.62 },
       },
     })
     return { main, low, shade, merge, quad: new FullScreenQuad() }

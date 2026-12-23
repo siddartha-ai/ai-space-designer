@@ -1,0 +1,15 @@
+// three.js ships this file without types.
+declare module 'three/examples/jsm/libs/meshopt_simplifier.module.js' {
+  export const MeshoptSimplifier: {
+    supported: boolean
+    ready: Promise<void>
+    simplify(
+      indices: Uint32Array,
+      positions: Float32Array,
+      stride: number,
+      count: number,
+      error: number,
+      flags?: string[],
+    ): [Uint32Array, number]
+  }
+}

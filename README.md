@@ -18,6 +18,16 @@ Open http://localhost:5173. Stop with Ctrl+C. After the first time, start Docker
 
 Already have PostgreSQL? Put its address in `backend/.env` as `DATABASE_URL` before `npm run setup`, and Docker is not needed.
 
+## Photo-real pictures
+
+The Render button works right away: your browser follows the light on your graphics card. For the finest pictures, install Blender's renderer once (about 1 GB, needs [Python 3.13](https://www.python.org/downloads/)) and start the app again:
+
+```
+npm run setup:render
+```
+
+If your `python3` is another version, put `PYTHON=/path/to/python3.13` in front.
+
 ## Tests
 
 ```
@@ -32,6 +42,7 @@ This runs the server, website and browser tests. They use a separate database, `
 | Command | Does |
 |---|---|
 | `npm run gallery` | Takes the website's example pictures again (needs `npm run dev`) |
+| `node ../scripts/thumbs.mjs` in `frontend` | Takes the furniture photos again (needs `npm run dev`) |
 | `npm run build:static` in `frontend` | Builds a version to click through with no server; work stays in that browser |
 | `.venv/bin/alembic revision --autogenerate -m "..."` in `backend` | Records a database change |
 
