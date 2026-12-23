@@ -98,7 +98,7 @@ const LAYOUTS = {
     ['desk', 0, -W / 2 + 0.75],
     ['art', 0, -W / 2, 0, 1.75, '#c98645'],
     ['shelf', -L / 2 + 0.25, 0, 90],
-    ['armchair', L / 2 - 0.7, W / 2 - 0.75, -140],
+    ['loungechair', L / 2 - 0.7, W / 2 - 0.75, -140],
     ['plant', L / 2 - 0.4, -W / 2 + 0.4],
   ],
   dining: (L, W) => [
@@ -112,8 +112,8 @@ const LAYOUTS = {
     ['counter', 0, -W / 2 + 1.2],
     ['art', 0, -W / 2, 0, 1.75],
     ['plant', -L / 2 + 0.4, -W / 2 + 0.4],
-    ['armchair', -L / 2 + 0.7, W / 2 - 0.8, 120],
-    ['armchair', L / 2 - 0.7, W / 2 - 0.8, -120],
+    ['loungechair', -L / 2 + 0.7, W / 2 - 0.8, 120],
+    ['loungechair', L / 2 - 0.7, W / 2 - 0.8, -120],
   ],
   empty: () => [],
 } satisfies Record<string, Layout>
@@ -140,7 +140,7 @@ export const STARTERS: Record<Category, Starter> = {
   room: S('Bedroom', 'bedroom', [4.5, 4, 2.7], surface('wood', '#c79a6b'), surface('paint', '#e3c4bd')),
   home: S('Living room', 'living', [5.5, 4.5, 2.8], surface('herringbone'), surface('paint', '#efe3d8'), true),
   apartment: S('Living room', 'living', [6, 4.5, 2.7], surface('wood', '#b98d5e'), surface('paint', '#e9e1d6'), true),
-  cafe: S('Cafe', 'cafe', [8, 6, 3.2], surface('marble'), surface('paint')),
+  cafe: S('Cafe', 'cafe', [8, 6, 3.2], surface('marble'), surface('paint', '#efe5d8')),
   restaurant: S('Dining room', 'restaurant', [10, 7, 3.4], surface('checker'), surface('panel', '#7a4b30')),
   hotel: S('Guest room', 'guest', [5.5, 4.2, 2.8], surface('carpet', '#a78f86'), surface('paint', '#e6d5cb'), true),
   office: S('Workspace', 'office', [8, 6, 3], surface('concrete'), surface('paint', '#dfe0da'), true),
@@ -257,7 +257,7 @@ export function buildScene(b: Brief): { scene: Scene; error: null } | { scene: n
           height: H,
           floor: { ...start.floor },
           walls: { ...start.walls },
-          ceiling: surface('paint', '#faf5f1'),
+          ceiling: surface('paint', '#fdfbf8'),
           ...extra,
         }
       s.rooms.push(room)
