@@ -3,14 +3,15 @@
 // makes public/furniture.webp, one picture with all photos in the order of src/engine/thumbs.json.
 //   OUT=/tmp/look node ../scripts/thumbs.mjs [kind ...]
 // writes separate photos instead, to look at. SIZE, COLOR and TURN change how large, in which colour and from which side.
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 const { chromium } = createRequire(
   new URL("../frontend/package.json", import.meta.url),
 )("@playwright/test");
-const out = process.env.OUT ?? "public/thumbs",
-  size = Number(process.env.SIZE ?? 240);
-mkdirSync(out, { recursive: true });
+const out = process.env.OUT,
+  photos = [],
+  size = Number(process.env.SIZE ?? 200);
+if (out) mkdirSync(out, { recursive: true });
 const browser = await chromium.launch({
   executablePath: process.env.CHROMIUM_PATH,
   args: ["--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"],
@@ -25,22 +26,10 @@ await page.goto(`${process.env.URL ?? "http://localhost:5173"}/studio`);
 await page.waitForFunction(
   () => window.shoot && document.querySelector("canvas"),
 );
-const sets = [
-  "cafeset",
-  "dining",
-  "desk",
-  "counter",
-  "tv",
-  "shelf",
-  "plant",
-  "basket",
-  "art",
-];
-const products = Object.keys(
-  JSON.parse(readFileSync("src/engine/products.json", "utf8")),
+const all = await page.evaluate(async () =>
+  (await import("/src/engine/scene.ts")).KIND_KEYS,
 );
-const kinds =
-  process.argv.length > 2 ? process.argv.slice(2) : [...products, ...sets];
+const kinds = out && process.argv.length > 2 ? process.argv.slice(2) : all;
 let first = true;
 for (const kind of kinds) {
   await page.evaluate((s) => window.shoot(s), {
@@ -50,13 +39,15 @@ for (const kind of kinds) {
   });
   await page.waitForTimeout(first ? 4000 : 150);
   await page.waitForLoadState("networkidle");
-  await page.waitForTimeout(sets.includes(kind) || first ? 1200 : 500);
+  await page.waitForTimeout(first ? 1200 : 700);
   first = false;
-  await page.screenshot({
-    path: `${out}/${kind}.jpg`,
-    type: "jpeg",
-    quality: 82,
-  });
+  if (out)
+    await page.screenshot({
+      path: `${out}/${kind}.jpg`,
+      type: "jpeg",
+      quality: 82,
+    });
+  else photos.push((await page.screenshot()).toString("base64"));
 }
 if (!out) {
   const sheet = await page.evaluate(

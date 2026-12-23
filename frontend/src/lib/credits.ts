@@ -11,20 +11,12 @@ export const LICENCES = {
   'CC BY 4.0': 'https://creativecommons.org/licenses/by/4.0/',
 }
 export const CREDITS: Credit[] = [
-  { what: 'Glam velvet sofa', who: 'Eric Chadwick', licence: 'CC BY 4.0', source: `${KHRONOS}GlamVelvetSofa` },
   {
-    what: 'Leather sofa, original model',
-    who: 'Fran Calvente',
-    licence: 'CC0 1.0',
-    source: `${KHRONOS}SheenWoodLeatherSofa`,
-  },
-  {
-    what: 'Leather sofa, improvements',
-    who: 'Eric Chadwick',
+    what: 'Most furniture: 3D models from Amazon Berkeley Objects',
+    who: 'Data and 3D models: Amazon.com. Dataset: Matthieu Guillaumin, Thomas Dideriksen, Kenan Deng, Himanshu Arora (Amazon.com), Jasmine Collins and Jitendra Malik (UC Berkeley)',
     licence: 'CC BY 4.0',
-    source: `${KHRONOS}SheenWoodLeatherSofa`,
+    source: 'https://amazon-berkeley-objects.s3.amazonaws.com/index.html',
   },
-  { what: 'Silk pouf', who: 'Eric Chadwick', licence: 'CC BY 4.0', source: `${KHRONOS}SpecularSilkPouf` },
   {
     what: 'Potted plant, original model',
     who: 'Rico Cilliers',
@@ -37,7 +29,6 @@ export const CREDITS: Credit[] = [
     licence: 'CC BY 4.0',
     source: `${KHRONOS}DiffuseTransmissionPlant`,
   },
-  { what: 'Lounge chair', who: 'Eric Chadwick', licence: 'CC0 1.0', source: `${KHRONOS}SheenChair` },
   {
     what: 'Flowers in a vase',
     who: 'Eric Chadwick and Rico Cilliers',
@@ -45,7 +36,7 @@ export const CREDITS: Credit[] = [
     source: `${KHRONOS}GlassVaseFlowers`,
   },
   {
-    what: 'Chair, tables, lamps, cushion, basket, books, mug, vase, kettle and small plants',
+    what: 'Cushion, basket, books, mug, vase and small plants',
     who: 'Vuena',
     licence: 'CC0 1.0',
     source: 'https://github.com/Vuena/free-apartment-props-cc0',

@@ -1,9 +1,9 @@
 // Makes a picture by following light rays on the graphics card of the person's own computer. It takes over when the
 // server cannot render, and uses the same light and camera as the server does.
 import * as THREE from 'three'
-import { FullScreenQuad } from 'three/examples/jsm/postprocessing/Pass.js'
-import { DenoiseMaterial, PhysicalCamera, WebGLPathTracer } from 'three-gpu-pathtracer'
+import { PhysicalCamera, WebGLPathTracer } from 'three-gpu-pathtracer'
 import type { RenderQuality } from '../lib/api'
+import { Cleaner } from './clean'
 import { solids, type Stage } from './exportScene'
 import type { Setup } from './shoot'
 
@@ -151,17 +151,13 @@ function cameraFor({ camera: c }: Setup, aspect: number) {
 }
 
 /** Sets the exposure like a camera does, from the middle brightness of the picture so far. */
-function meter(gl: THREE.WebGLRenderer, picture: THREE.Texture, stops: number) {
+function meter(gl: THREE.WebGLRenderer, clean: Cleaner, stops: number) {
   const N = 96,
-    small = new THREE.WebGLRenderTarget(N, N, { type: THREE.FloatType }),
-    quad = new FullScreenQuad(new THREE.MeshBasicMaterial({ map: picture, toneMapped: false }))
-  gl.setRenderTarget(small)
-  quad.render(gl)
-  gl.setRenderTarget(null)
+    small = new THREE.WebGLRenderTarget(N, N, { type: THREE.FloatType })
+  clean.show(small)
   const px = new Float32Array(N * N * 4)
   gl.readRenderTargetPixels(small, 0, 0, N, N, px)
   small.dispose()
-  quad.dispose()
   return exposureOf(px) * 2 ** stops
 }
 export function exposureOf(px: Float32Array) {
@@ -201,8 +197,7 @@ export async function trace(
     canvas = gl.domElement
   canvas.addEventListener('webglcontextlost', () => (lost.now = true))
   let tracer: WebGLPathTracer | undefined
-  const quad = new FullScreenQuad(new DenoiseMaterial())
-  const smooth = quad.material as DenoiseMaterial
+  let cleaner: Cleaner | undefined
   let scene: THREE.Scene | undefined
   try {
     if (!gl.extensions.has('EXT_color_buffer_float') || size.some((n) => n > gl.capabilities.maxTextureSize))
@@ -220,15 +215,13 @@ export async function trace(
     // small tiles keep the computer usable while it works
     tracer.tiles.set(Math.max(1, Math.ceil(size[0] / 640)), Math.max(1, Math.ceil(size[1] / 640)))
     scene = build(stage, setup)
-    tracer.setScene(scene, cameraFor(setup, size[0] / size[1]))
+    const camera = cameraFor(setup, size[0] / size[1])
+    cleaner = new Cleaner(gl, scene, camera, size, !!setup.camera.focus)
+    tracer.setScene(scene, camera)
     const draw = () => {
-      const map = tracer!.target.texture
-      gl.toneMappingExposure = meter(gl, map, setup.exposure)
-      const n = tracer!.samples
-      smooth.uniforms.map.value = map
-      smooth.uniforms.sigma.value = n > 800 ? 1.5 : 3
-      smooth.uniforms.threshold.value = Math.min(0.12, 0.7 / Math.sqrt(Math.max(1, n)))
-      quad.render(gl)
+      cleaner!.clean(tracer!.target.texture, tracer!.samples)
+      gl.toneMappingExposure = meter(gl, cleaner!, setup.exposure)
+      cleaner!.show()
     }
     let drawn = 0
     while (tracer.samples < samples) {
@@ -258,8 +251,7 @@ export async function trace(
     )
   } finally {
     tracer?.dispose()
-    quad.dispose()
-    smooth.dispose()
+    cleaner?.dispose()
     scene?.environment?.dispose()
     gl.dispose()
     gl.forceContextLoss()

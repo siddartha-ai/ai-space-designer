@@ -18,6 +18,15 @@ test('every model that is used exists, and every model file is credited', () => 
   const names = [...type.matchAll(/'([\w-]+)'/g)].map((m) => m[1]).sort()
   expect(readdirSync(path.join(root, 'public/models')).sort()).toEqual(names.map((n) => `${n}.glb`).sort())
   const credits = read('../docs/CREDITS.md')
-  for (const n of ['velvet-sofa', 'leather-sofa', 'pouf', 'potted-plant', 'lounge-chair', 'flowers'])
-    expect(credits).toContain(`${n}.glb`)
+  for (const n of ['potted-plant', 'flowers']) expect(credits).toContain(`${n}.glb`)
+})
+test('every product has its model, and the source of those we did not make is credited', () => {
+  const list = JSON.parse(read('src/engine/products.json')) as Record<string, { own?: boolean }>
+  expect(readdirSync(path.join(root, 'public/products')).sort()).toEqual(
+    Object.keys(list)
+      .map((n) => `${n}.glb`)
+      .sort(),
+  )
+  expect(Object.values(list).some((p) => !p.own)).toBe(true)
+  for (const f of ['../docs/CREDITS.md', 'src/lib/credits.ts']) expect(read(f)).toContain('Amazon Berkeley Objects')
 })
