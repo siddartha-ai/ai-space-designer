@@ -96,3 +96,10 @@ Reference pictures: check type and size, re-encode, store privately, analyse int
 ## Phases
 
 The order follows the 40-prompt plan; see `PROJECT_STATUS.md` for progress.
+
+## How the 3D picture is made
+
+- `engine/textures.ts` turns a finish into a material from the pictures in `public/materials`. Materials are shared, and the view redraws when a picture arrives.
+- `engine/models.ts` loads furniture models from `public/models`; `engine/furniture.ts` builds the other pieces.
+- `engine/Look.tsx` holds the light and the soft shading. three.js has no ready-made pass that works with this version, so the shading is a small one of our own.
+- `engine/quality.ts` picks the quality. Computers without a graphics card start on Fast.
