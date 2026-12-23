@@ -1,0 +1,160 @@
+import pytest
+from alembic.autogenerate import compare_metadata
+from alembic.migration import MigrationContext
+from fastapi.testclient import TestClient
+from sqlalchemy import select
+
+from app.api.deps import COOKIE
+from app.core.db import SessionLocal, engine
+from app.main import app
+from app.models.tables import Base, LoginSession, User
+
+
+def new(client, scene, name="Corner cafe", category="cafe"):
+    r = client.post("/api/projects", json={"name": name, "category": category, "scene": scene})
+    assert r.status_code == 201, r.text
+    return r.json()
+
+
+def names(client, **params):
+    return [p["name"] for p in client.get("/api/projects", params=params).json()["items"]]
+
+
+def test_health():
+    assert TestClient(app).get("/api/health").json()["database"] == "up"
+
+
+def test_migration_matches_models():
+    with engine.connect() as c:
+        assert compare_metadata(MigrationContext.configure(c), Base.metadata) == []
+
+
+def test_register_login_logout(make_user):
+    c = make_user("Ana@Example.com")
+    assert c.get("/api/auth/me").json()["email"] == "ana@example.com"
+    token = c.cookies[COOKIE]
+    assert c.post("/api/auth/logout").status_code == 204
+    # The session is gone on the server too, not only the cookie
+    assert TestClient(app, cookies={COOKIE: token}).get("/api/auth/me").status_code == 401
+    ok = {"email": "ANA@example.com", "password": "correct horse"}
+    assert c.post("/api/auth/login", json=ok).status_code == 200
+    assert c.get("/api/auth/me").status_code == 200
+
+
+def test_secrets_are_hashed(make_user):
+    c = make_user()
+    with SessionLocal() as db:
+        assert db.scalar(select(User.password_hash)).startswith("$argon2id$")
+        assert db.scalar(select(LoginSession.token_hash)) != c.cookies[COOKIE]
+
+
+def test_register_errors(make_user):
+    c = make_user()
+    body = {"name": "B", "email": "ana@example.com", "password": "another secret"}
+    assert c.post("/api/auth/register", json=body).status_code == 409
+    r = c.post("/api/auth/register", json={**body, "email": "x@example.com", "password": "shorty"})
+    assert r.status_code == 422 and "password" in r.json()["fields"] and "shorty" not in r.text
+
+
+def test_login_is_limited(make_user):
+    make_user()
+    c = TestClient(app)
+    bad = {"email": "ana@example.com", "password": "nope"}
+    assert [c.post("/api/auth/login", json=bad).status_code for _ in range(9)] == [401] * 8 + [429]
+
+
+def test_other_sites_are_refused(make_user, scene):
+    c = make_user()
+    body = {"name": "x", "category": "room", "scene": scene}
+    r = c.post("/api/projects", json=body, headers={"origin": "https://evil.example"})
+    assert r.status_code == 403
+    r = c.post("/api/projects", json=body, headers={"origin": "http://localhost:5173"})
+    assert r.status_code == 201
+
+
+@pytest.mark.parametrize(
+    "method,path",
+    [("get", "/api/projects"), ("get", "/api/designs"), ("get", "/api/auth/me")],
+)
+def test_login_needed(method, path):
+    assert getattr(TestClient(app), method)(path).status_code == 401
+
+
+def test_project_life(make_user, scene):
+    c = make_user()
+    p = new(c, scene)
+    url = f"/api/projects/{p['id']}"
+    assert c.get(url).json()["scene"]["objects"][0]["kind"] == "sofa"
+    assert c.patch(url, json={"name": "  Harbour cafe "}).json()["name"] == "Harbour cafe"
+    assert c.patch(url, json={"name": "   "}).status_code == 422
+    scene["rooms"][0]["floor"] = {"material": "marble", "color": "#f1efec", "tile_cm": 60}
+    assert c.patch(url, json={"scene": scene}).status_code == 200
+    assert c.get(url).json()["scene"]["rooms"][0]["floor"]["material"] == "marble"
+    assert c.delete(url).status_code == 204
+    assert c.get(url).status_code == 404 and names(c) == []
+    assert c.post(url + "/restore").status_code == 200 and names(c) == ["Harbour cafe"]
+
+
+def test_search_filter_sort_pages(make_user, scene):
+    c = make_user()
+    new(c, scene, "Beach house", "home")
+    new(c, scene, "50% off cafe", "cafe")
+    first = new(c, scene, "Attic", "room")
+    new(c, scene, "Hotel Beach", "hotel")
+    assert names(c, q="beach") == ["Hotel Beach", "Beach house"]
+    assert names(c, q="50%") == ["50% off cafe"] and names(c, q="%") == ["50% off cafe"]
+    assert names(c, category="home") == ["Beach house"]
+    assert (
+        names(c, sort="name")[0] == "50% off cafe" and names(c, sort="oldest")[0] == "Beach house"
+    )
+    c.patch(f"/api/projects/{first['id']}", json={"name": "Attic room"})
+    assert names(c)[0] == "Attic room"
+    page = c.get("/api/projects", params={"q": "beach", "limit": 1, "offset": 1}).json()
+    assert (len(page["items"]), page["total"], page["total_all"]) == (1, 2, 4)
+
+
+def test_people_cannot_reach_each_others_work(make_user, scene):
+    a, b = make_user(), make_user("bo@example.com")
+    p = new(a, scene)
+    d = a.post(f"/api/projects/{p['id']}/designs", json={"name": "v1"}).json()
+    url = f"/api/projects/{p['id']}"
+    assert names(b) == [] and b.get("/api/designs").json()["items"] == []
+    assert b.get(url).status_code == 404
+    assert b.patch(url, json={"name": "mine"}).status_code == 404
+    assert b.delete(url).status_code == 404
+    assert b.post(url + "/designs", json={"name": "x"}).status_code == 404
+    assert b.delete(f"/api/designs/{d['id']}").status_code == 404
+    a.delete(url)
+    assert b.post(url + "/restore").status_code == 404
+
+
+def test_saved_design_keeps_its_scene(make_user, scene):
+    c = make_user()
+    p = new(c, scene)
+    url = f"/api/projects/{p['id']}"
+    d = c.post(url + "/designs", json={"name": "Wood floor"}).json()
+    scene["rooms"][0]["floor"]["material"] = "marble"
+    c.patch(url, json={"scene": scene})
+    saved = c.get("/api/designs", params={"q": "corner"}).json()["items"][0]
+    assert saved["scene"]["rooms"][0]["floor"]["material"] == "wood"
+    assert saved["project_name"] == "Corner cafe"
+    assert c.delete(f"/api/designs/{d['id']}").status_code == 204
+    assert c.get("/api/designs").json()["total_all"] == 0
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        lambda s: s["rooms"].clear(),
+        lambda s: s["rooms"][0]["size"].update(length=0),
+        lambda s: s["rooms"][0]["floor"].update(color="red"),
+        lambda s: s["rooms"].append(s["rooms"][0]),
+        lambda s: s["objects"][0].update(room_id="missing"),
+        lambda s: s["objects"][0].update(script="<script>"),
+        lambda s: s.update(version=2),
+    ],
+)
+def test_bad_scenes_are_refused(make_user, scene, change):
+    change(scene)
+    r = make_user().post("/api/projects", json={"name": "x", "category": "room", "scene": scene})
+    assert r.status_code == 422
