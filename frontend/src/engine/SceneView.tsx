@@ -51,6 +51,7 @@ import {
   PLAIN_LAMP,
 } from './scene'
 import { givesLight, isOn } from './lamps'
+import { Walker, type Walk } from './Walker'
 import { finish, onArrival, type FinishOf } from './textures'
 import {
   COVE,
@@ -68,7 +69,7 @@ import {
 } from './wallMesh'
 
 /** The kind of thing that is dragged from the furniture list */
-export type CameraView = 'cutaway' | 'top' | 'inside'
+export type CameraView = 'cutaway' | 'top' | 'inside' | 'walk'
 const TRIM = '#fbf6f2',
   PLASTER = '#e9e4dd',
   PICK = '#ff8a6b'
@@ -1004,6 +1005,11 @@ function standIn(scene: Scene, room: Room): { at: Point; to: Point } {
   return { at: [at[0] + room.x, at[1] + room.z], to: [centre[0] + room.x, centre[1] + room.z] }
 }
 
+const startOf = (scene: Scene, id: string) => {
+  const room = scene.rooms.find((r) => r.id === id)
+  return room ? standIn(scene, room) : null
+}
+
 /* oxlint-disable react/immutability -- the camera belongs to three.js and is moved in place */
 /** Puts the camera as close as it can be with everything on screen, whenever the view, floor or room changes. */
 function CameraRig({
@@ -1106,6 +1112,7 @@ export default function SceneView({
   measuring = false,
   onStage,
   shot,
+  walk,
 }: {
   scene: Scene
   level?: number | 'all'
@@ -1127,6 +1134,8 @@ export default function SceneView({
   onStage?: (stage: Stage | null) => void
   /** Puts the camera exactly here, instead of where the view would */
   shot?: Shot | null
+  /** For the walk view */
+  walk?: Walk
 }) {
   const [tape, setTape] = useState<V3[]>([]),
     [was, setWas] = useState(measuring),
@@ -1135,23 +1144,33 @@ export default function SceneView({
     setWas(measuring)
     setTape([])
   }
-  const onSelect = measuring ? undefined : onPick
+  const walking = view === 'walk' && !!walk
+  const onSelect = measuring || walking ? undefined : onPick
   const quality = useQuality((q) => q.quality)
-  const inside = view === 'inside',
+  const inside = view === 'inside' || walking,
     evening = isDark(scene.lighting)
   const standing = inside
     ? (scene.rooms.find((r) => r.id === room) ?? scene.rooms.find((r) => level === 'all' || r.level === level))
     : undefined
   const floor = standing?.level ?? level,
-    up = standing && scene.stairs.some((s) => scene.rooms.find((r) => r.id === s.room_id)?.level === floor)
+    stairsOn = (n: number) => scene.stairs.some((s) => scene.rooms.find((r) => r.id === s.room_id)?.level === n),
+    up = standing && stairsOn(standing.level),
+    // on a walk one can also look down the stairs
+    down = walking && standing && stairsOn(standing.level - 1)
   const shown = scene.rooms
-    .filter((r) => level === 'all' || r.level === floor || (up && r.level === standing.level + 1))
+    .filter(
+      (r) =>
+        level === 'all' ||
+        r.level === floor ||
+        (up && r.level === standing.level + 1) ||
+        (down && r.level === standing.level - 1),
+    )
     .map((r) => ({ room: r, y: elevation(scene, r.level) }))
   const b = shown.length ? boundsOf(shown.flatMap((r) => worldPoints(r.room))) : { x0: -3, x1: 3, z0: -3, z1: 3 }
   const crowd = scene.objects.filter((o) => shown.some((r) => r.room.id === o.room_id)).length
   const cut = low && !inside,
     levels = [...new Set(shown.map((r) => r.room.level))]
-  const base = shown[0]?.y ?? 0,
+  const base = shown.length ? Math.min(...shown.map((r) => r.y)) : 0,
     high = Math.max(base + 1, ...shown.map((r) => r.y + (cut && level !== 'all' ? LOW : r.room.height)))
   const box: Extent = { ...b, y0: Math.min(base, ...shown.map((r) => r.y)), y1: high }
   const common = { scene, inside, low: cut, evening, selected, pick: onSelect }
@@ -1221,7 +1240,7 @@ export default function SceneView({
                     lit={givesLight(o.kind) && isOn(scene, o)}
                     picked={selected?.type === 'object' && selected.id === o.id}
                     onSelect={onSelect}
-                    edit={measuring ? undefined : edit}
+                    edit={measuring || walking ? undefined : edit}
                   />
                 ))}
             </group>
@@ -1237,14 +1256,17 @@ export default function SceneView({
             </group>
           ))}
         </group>
-        <OrbitControls
-          makeDefault
-          enableDamping={false}
-          enableZoom={zoom && !inside}
-          enablePan={zoom && !inside}
-          rotateSpeed={inside ? -0.35 : 1}
-          maxPolarAngle={inside ? 2.2 : 1.55}
-        />
+        {walking && <Walker scene={scene} walk={walk} stand={startOf(scene, walk.start.room)} />}
+        {!walking && (
+          <OrbitControls
+            makeDefault
+            enableDamping={false}
+            enableZoom={zoom && !inside}
+            enablePan={zoom && !inside}
+            rotateSpeed={inside ? -0.35 : 1}
+            maxPolarAngle={inside ? 2.2 : 1.55}
+          />
+        )}
         <CameraRig
           box={box}
           view={view}
