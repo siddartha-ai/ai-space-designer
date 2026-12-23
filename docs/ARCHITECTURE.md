@@ -24,14 +24,15 @@ One JSON document describes a design. The 3D view, plan, quantities, exports and
 - `openings[]`: doors, windows and passages. Each belongs to one wall and cuts a real hole. When two rooms stand back to back (0.15 m apart), the hole goes through both walls.
 - `stairs[]`: shape, place and width. The number of steps follows from the floor height, and the floor above gets a hole.
 - `objects[]`: id, kind, room, position in the room, rotation, colour
-- `lighting`: day or evening
+- `lighting`: time of day, strength of the sun and the sky, and where the sun stands when a person chose it
+- `objects[].lamp`: whether a lamp is on, its brightness and colour temperature
+- A surface and a piece of furniture can have `rough` and `polish`; a surface also `scale`
 - Lengths are always metres and angles degrees. `units` only affects what people see.
 - `version` allows old designs to be upgraded when the format changes. Version 1 (one box per room) is upgraded when it is read.
 
 - `rooms[].own_walls`: finishes of single walls. `rooms[].trim`: skirting, beam, hidden ceiling light, small ceiling lights.
 - `objects[].scale` and `locked`
 
-Planned additions: per-surface material settings (14), light items (16).
 
 **Why one JSONB column and not a table per object?** A scene is loaded and saved whole, and undo, versions and AI previews all need whole copies. Pydantic checks every scene strictly before it is stored. Anything we search by (name, category, dates, owner) is a real column.
 
@@ -109,6 +110,7 @@ The order follows the 40-prompt plan; see `PROJECT_STATUS.md` for progress.
 
 - `engine/textures.ts` turns a finish into a material from the pictures in `public/materials`. Materials are shared, and the view redraws when a picture arrives.
 - `engine/models.ts` loads furniture models from `public/models`; `engine/furniture.ts` builds the other pieces.
+- `engine/library.ts` lists the named finishes. `engine/lamps.ts` knows where the bulbs of every lamp are; the live view, Cycles and the browser's light tracer all read it.
 - `engine/Look.tsx` holds the light and the soft shading. three.js has no ready-made pass that works with this version, so the shading is a small one of our own.
 - `engine/quality.ts` picks the quality. Computers without a graphics card start on Fast.
 

@@ -12,7 +12,7 @@ const scene = async (page: Page) => {
   return (await (await page.request.get(`/api/projects/${page.url().split('/').at(-1)}`)).json()).scene
 }
 const slide = async (page: Page, name: string, to: number) => {
-  const s = page.getByRole('complementary', { name: 'Properties' }).getByLabel(name, { exact: true })
+  const s = page.getByRole('complementary', { name: 'Properties' }).getByRole('slider', { name, exact: true })
   await s.fill(String(to))
   await s.blur()
 }
