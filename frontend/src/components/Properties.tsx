@@ -1,29 +1,30 @@
-import { useEffect, useRef, type ReactNode } from 'react'
+import { type ReactNode } from 'react'
 import { area, dist, rectSize, stairPlan, riseOf } from '../engine/geometry'
 import * as plan from '../engine/plan'
 import {
-  FLOORS,
   formatArea,
   formatLength,
-  MATERIALS,
   OPENINGS,
   PLAIN_TRIM,
-  surface,
   typeOf,
   wallSurface,
-  WALLS,
-  type MaterialKey,
   type Opening,
   type OpeningType,
   type Room,
   type Scene,
-  type Surface,
   type Trim,
+  isDark,
+  TIMES,
+  type Lighting,
+  type Time,
 } from '../engine/scene'
 import { useEditor } from '../stores/editor'
 import { hasCove } from '../engine/wallMesh'
+import { Colour } from './Colour'
+import { FinishPicker } from './FinishPicker'
 import { LengthField } from './LengthField'
 import { ObjectPanel } from './ObjectPanel'
+import { percent, Slider } from './Slider'
 
 const Title = ({ children, note }: { children: ReactNode; note?: string }) => (
   <div>
@@ -130,8 +131,7 @@ export function Properties() {
 }
 
 function Whole({ scene }: { scene: Scene }) {
-  const change = useEditor((s) => s.change),
-    total = scene.rooms.reduce((n, r) => n + area(r.points), 0)
+  const total = scene.rooms.reduce((n, r) => n + area(r.points), 0)
   return (
     <div className="space-y-5">
       <Title
@@ -139,28 +139,87 @@ function Whole({ scene }: { scene: Scene }) {
       >
         Whole design
       </Title>
-      <fieldset>
-        <legend className="font-medium">Light</legend>
-        <div className="mt-1.5 flex gap-2">
-          {(
-            [
-              ['day', 'Daylight'],
-              ['evening', 'Evening'],
-            ] as const
-          ).map(([p, n]) => (
-            <button
-              key={p}
-              aria-pressed={scene.lighting.preset === p}
-              onClick={() => change({ ...scene, lighting: { preset: p } })}
-              className="btn-line flex-1 aria-pressed:border-wine aria-pressed:bg-wine aria-pressed:text-white"
-            >
-              {n}
-            </button>
-          ))}
-        </div>
-      </fieldset>
+      <Light scene={scene} />
       <p className="text-mute">Pick a room, wall, door, window or piece of furniture to change it.</p>
     </div>
+  )
+}
+
+const COMPASS = ['top', 'top right', 'right', 'bottom right', 'bottom', 'bottom left', 'left', 'top left']
+/** Time of day, sun and light from the sky for the whole design */
+function Light({ scene }: { scene: Scene }) {
+  const { change, commit } = useEditor.getState(),
+    l = scene.lighting,
+    dark = isDark(l)
+  const set = (part: Partial<Lighting>, live = false) => change({ ...scene, lighting: { ...l, ...part } }, live)
+  // a slider changes the view as it moves, and counts as one step for undo
+  const slide = (f: (v: number) => Partial<Lighting>) => ({
+    onMove: (v: number) => set(f(v), true),
+    onDone: commit,
+  })
+  return (
+    <fieldset className="space-y-3">
+      <legend className="font-medium">Light</legend>
+      <div className="mt-1.5 grid grid-cols-2 gap-2">
+        {(Object.entries(TIMES) as [Time, string][]).map(([k, name]) => (
+          <button
+            key={k}
+            aria-pressed={l.preset === k}
+            onClick={() => set({ preset: k })}
+            className="btn-line px-2 aria-pressed:border-wine aria-pressed:bg-wine aria-pressed:text-white"
+          >
+            {name}
+          </button>
+        ))}
+      </div>
+      <Slider
+        label={dark ? 'Moonlight' : 'Sun'}
+        value={l.sun ?? 1}
+        min={0}
+        max={2}
+        step={0.05}
+        show={(v) => (v ? percent(v) : 'Off')}
+        {...slide((sun) => ({ sun }))}
+      />
+      <Slider
+        label="Light all around"
+        value={l.ambient ?? 1}
+        min={0.1}
+        max={2}
+        step={0.05}
+        show={percent}
+        {...slide((ambient) => ({ ambient }))}
+      />
+      <Check
+        on={l.turn != null || l.height != null}
+        set={(on) => set(on ? { turn: 225, height: 35 } : { turn: null, height: null })}
+      >
+        Choose where the sun stands
+      </Check>
+      {l.turn != null && (
+        <Slider
+          label="Sun comes from"
+          value={l.turn}
+          min={0}
+          max={345}
+          step={15}
+          show={(v) => `${COMPASS[Math.round(v / 45) % 8]} of the plan`}
+          {...slide((turn) => ({ turn }))}
+        />
+      )}
+      {l.height != null && (
+        <Slider
+          label="Height of the sun"
+          value={l.height}
+          min={5}
+          max={80}
+          step={5}
+          show={(v) => `${v}°`}
+          {...slide((height) => ({ height }))}
+        />
+      )}
+      <p className="text-mute">Add lamps from the furniture list, under Lighting.</p>
+    </fieldset>
   )
 }
 
@@ -218,8 +277,9 @@ function RoomPanel({ room, scene }: { room: Room; scene: Scene }) {
         max={20}
         onChange={(h) => change(plan.setRoomHeight(scene, room.id, h))}
       />
-      <Finish label="Floor" list={FLOORS} value={room.floor} onChange={(floor) => set({ floor })} />
-      <Finish label="Walls" list={WALLS} value={room.walls} onChange={(walls) => set({ walls })} />
+      <FinishPicker label="Floor" place="floor" value={room.floor} onChange={(floor) => set({ floor })} />
+      <FinishPicker label="Walls" place="wall" value={room.walls} onChange={(walls) => set({ walls })} />
+      <FinishPicker label="Ceiling" place="ceiling" value={room.ceiling} onChange={(ceiling) => set({ ceiling })} />
       <Details room={room} scene={scene} set={(trim) => set({ trim })} />
       <div className="grid grid-cols-2 gap-2">
         <button
@@ -356,9 +416,10 @@ function WallPanel({ room, wall, scene }: { room: Room; wall: number; scene: Sce
           ))}
         </div>
       </div>
-      <Finish
+      <FinishPicker
+        key={wall}
         label="Finish on this wall"
-        list={WALLS}
+        place="wall"
         value={wallSurface(room, wall)}
         onChange={(s) => change(plan.finishWall(scene, room.id, wall, s))}
       />
@@ -470,75 +531,5 @@ function OpeningPanel({ o, scene, onRemove }: { o: Opening; scene: Scene; onRemo
       )}
       <Danger onClick={onRemove}>Remove {OPENINGS[type].name.toLowerCase()}</Danger>
     </div>
-  )
-}
-
-function Finish({
-  label,
-  list,
-  value,
-  onChange,
-}: {
-  label: string
-  list: MaterialKey[]
-  value: Surface
-  onChange: (s: Surface) => void
-}) {
-  return (
-    <div className="grid grid-cols-[minmax(0,1fr)_48px] items-end gap-2">
-      <label className="font-medium">
-        {label}
-        <select
-          aria-label={label}
-          value={value.material}
-          onChange={(e) => onChange(surface(e.target.value as MaterialKey))}
-          className="field mt-1 h-11 font-normal"
-        >
-          {list.map((m) => (
-            <option key={m} value={m}>
-              {MATERIALS[m].name}
-            </option>
-          ))}
-        </select>
-      </label>
-      <Colour value={value.color} label={`${label} colour`} onPick={(color) => onChange({ ...value, color })} />
-    </div>
-  )
-}
-/** Reports a colour once the picker closes, not on every move inside it. */
-export function Colour({
-  value,
-  label,
-  onPick,
-  disabled,
-}: {
-  value: string
-  label: string
-  onPick: (c: string) => void
-  disabled?: boolean
-}) {
-  const ref = useRef<HTMLInputElement>(null),
-    pick = useRef(onPick)
-  useEffect(() => {
-    pick.current = onPick
-  })
-  useEffect(() => {
-    const el = ref.current!,
-      f = () => pick.current(el.value)
-    el.addEventListener('change', f)
-    return () => el.removeEventListener('change', f)
-  }, [])
-  useEffect(() => {
-    ref.current!.value = value
-  }, [value])
-  return (
-    <input
-      ref={ref}
-      type="color"
-      disabled={disabled}
-      defaultValue={value}
-      aria-label={label}
-      className="h-11 w-full cursor-pointer rounded-lg border border-line bg-white p-1"
-    />
   )
 }
