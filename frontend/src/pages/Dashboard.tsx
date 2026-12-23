@@ -1,9 +1,10 @@
-import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
-import { Link, useNavigate, useSearchParams } from 'react-router'
+import { useCallback, useEffect, useState, type FormEvent, type ReactNode } from 'react'
+import { Link, useSearchParams } from 'react-router'
 import { AppHeader } from '../components/AppHeader'
 import { Dialog } from '../components/Dialog'
 import { PlanThumb } from '../components/PlanThumb'
-import { CATEGORIES, CATEGORY_KEYS, formatLength, isCategory, type Category, type Scene } from '../engine/scene'
+import { CATEGORIES, CATEGORY_KEYS, formatLength, isCategory, type Scene } from '../engine/scene'
+import { rectSize } from '../engine/geometry'
 import { starterScene } from '../engine/starters'
 import { api, messageOf, type Design, type Page, type Project, type Sort } from '../lib/api'
 
@@ -11,8 +12,11 @@ const PAGE = 24
 const day = (iso: string) =>
   new Date(iso).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' })
 const sizeOf = (s: Scene) => {
-  const r = s.rooms[0]
-  return `${formatLength(r.size.length, s.units)} × ${formatLength(r.size.width, s.units)}`
+  const size = s.rooms.length === 1 ? rectSize(s.rooms[0].points) : null
+  if (size) return `${formatLength(size.length, s.units)} × ${formatLength(size.width, s.units)}`
+  const n = s.rooms.filter((r) => r.use === 'room').length,
+    floors = s.levels.length
+  return `${n} ${n === 1 ? 'room' : 'rooms'}${floors > 1 ? ` on ${floors} floors` : ''}`
 }
 
 export default function Dashboard() {
@@ -29,8 +33,6 @@ export default function Dashboard() {
     [limit, setLimit] = useState(PAGE)
   const [renaming, setRenaming] = useState<Project | null>(null),
     [toast, setToast] = useState<{ text: string; undo?: () => void } | null>(null)
-  const wanted = params.get('new'),
-    creating = wanted !== null
   const reload = useCallback(() => setVersion((v) => v + 1), [])
   const set = (k: string, v: string | null) => {
     setLimit(PAGE)
@@ -95,9 +97,9 @@ export default function Dashboard() {
       <main className="wrap py-8 sm:py-12">
         <div className="flex flex-wrap items-center justify-between gap-4">
           <h1 className="text-4xl">Your work</h1>
-          <button className="btn-main" onClick={() => set('new', 'any')}>
+          <Link className="btn-main" to="/app/new">
             New project
-          </button>
+          </Link>
         </div>
         <div className="mt-8 flex flex-wrap items-end justify-between gap-4 border-b border-line">
           <div role="group" aria-label="Show" className="flex gap-6 text-lg">
@@ -169,7 +171,7 @@ export default function Dashboard() {
               'project_id' in it ? (
                 <Card
                   key={it.id}
-                  to={`/app/projects/${it.project_id}`}
+                  to={`/app/projects/${it.project_id}?design=${it.id}`}
                   scene={it.scene}
                   name={it.name}
                   lines={[`From ${it.project_name}`, `Saved ${day(it.created_at)}`]}
@@ -236,10 +238,9 @@ export default function Dashboard() {
               </p>
             </div>
           ) : (
-            <Empty pick={(c) => set('new', c)} />
+            <Empty />
           ))}
       </main>
-      {creating && <NewProject initial={isCategory(wanted) ? wanted : 'room'} onClose={() => set('new', null)} />}
       {renaming && (
         <Rename
           project={renaming}
@@ -314,20 +315,18 @@ function Card({
   )
 }
 
-function Empty({ pick }: { pick: (c: Category) => void }) {
+function Empty() {
   return (
     <div className="mt-12">
       <h2 className="text-3xl">What would you like to design?</h2>
-      <p className="mt-2 text-lg text-mute">
-        Pick one to get a room with a first layout, then change its floor, walls and light.
-      </p>
+      <p className="mt-2 text-lg text-mute">Pick one, enter its size, and start from a first layout.</p>
       <ul className="mt-8 grid grid-cols-2 gap-4 lg:grid-cols-4">
         {CATEGORY_KEYS.map((c) => (
           <li key={c}>
-            <button onClick={() => pick(c)} className="block w-full rounded-xl bg-blush p-4 text-left hover:bg-line">
+            <Link to={`/app/new?kind=${c}`} className="block w-full rounded-xl bg-blush p-4 text-left hover:bg-line">
               <PlanThumb scene={starterScene(c)} className="mx-auto h-32 w-full" />
               <span className="mt-3 block text-lg font-semibold">{CATEGORIES[c]}</span>
-            </button>
+            </Link>
           </li>
         ))}
       </ul>
@@ -381,50 +380,6 @@ function Buttons({
   )
 }
 
-function NewProject({ initial, onClose }: { initial: Category; onClose: () => void }) {
-  const [category, setCategory] = useState(initial),
-    go = useNavigate(),
-    input = useRef<HTMLInputElement>(null)
-  const { submit, error, busy } = useSubmit(async (name) => {
-    const p = await api.createProject({ name, category, scene: starterScene(category) })
-    go(`/app/projects/${p.id}`)
-  })
-  useEffect(() => input.current?.focus(), [])
-  return (
-    <Dialog title="New project" onClose={onClose}>
-      <form onSubmit={submit}>
-        <label className="block font-medium">
-          Name
-          <input ref={input} name="name" maxLength={120} placeholder="Corner cafe" className="field mt-1.5" />
-        </label>
-        <fieldset className="mt-5">
-          <legend className="font-medium">Kind of space</legend>
-          <div className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-3">
-            {CATEGORY_KEYS.map((c) => (
-              <label
-                key={c}
-                className="flex min-h-11 cursor-pointer items-center rounded-lg border border-line px-3 has-checked:border-wine has-checked:bg-wine has-checked:text-white has-focus-visible:outline-3 has-focus-visible:outline-coral"
-              >
-                <input
-                  type="radio"
-                  name="category"
-                  value={c}
-                  checked={category === c}
-                  onChange={() => setCategory(c)}
-                  className="sr-only"
-                />
-                {CATEGORIES[c]}
-              </label>
-            ))}
-          </div>
-        </fieldset>
-        <Buttons onClose={onClose} busy={busy} error={error}>
-          Create project
-        </Buttons>
-      </form>
-    </Dialog>
-  )
-}
 function Rename({ project, onClose, onDone }: { project: Project; onClose: () => void; onDone: () => void }) {
   const { submit, error, busy } = useSubmit(async (name) => {
     await api.updateProject(project.id, { name })
