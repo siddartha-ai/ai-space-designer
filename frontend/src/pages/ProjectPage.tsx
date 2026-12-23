@@ -5,6 +5,7 @@ import { ChatPanel } from '../components/ChatPanel'
 import { Dialog } from '../components/Dialog'
 import { HistoryDialog } from '../components/HistoryDialog'
 import { Library } from '../components/Library'
+import { IdeasPanel } from '../components/IdeasPanel'
 import { PhotosPanel } from '../components/PhotosPanel'
 import { WalkBar } from '../components/WalkBar'
 import { PlanEditor, type Tool } from '../components/PlanEditor'
@@ -275,7 +276,7 @@ function Editor() {
     [low, setLow] = useState(scene.rooms.length > 1),
     [measuring, setMeasuring] = useState(false),
     [useGrid, setUseGrid] = useState(true),
-    [side, setSide] = useState<'rooms' | 'furniture' | 'photos' | 'ask'>('rooms')
+    [side, setSide] = useState<'rooms' | 'furniture' | 'photos' | 'ideas' | 'ask'>('rooms')
   const [tool, setTool] = useState<Tool>('select'),
     [hint, setHint] = useState(''),
     [reset, setReset] = useState(0),
@@ -510,12 +511,12 @@ function Editor() {
       <main className="grid flex-1 lg:min-h-0 lg:grid-cols-[272px_minmax(0,1fr)_320px]">
         <div className="flex min-h-0 flex-col border-line lg:border-r">
           <div role="group" aria-label="List" className="flex border-b border-line p-1.5">
-            {(['rooms', 'furniture', 'photos', 'ask'] as const).map((s) => (
+            {(['rooms', 'furniture', 'photos', 'ideas', 'ask'] as const).map((s) => (
               <button
                 key={s}
                 aria-pressed={side === s}
                 onClick={() => setSide(s)}
-                className="min-h-10 grow rounded-lg px-1.5 capitalize aria-pressed:bg-wine aria-pressed:text-white"
+                className="min-h-10 grow rounded-lg px-1 text-[15px] capitalize aria-pressed:bg-wine aria-pressed:text-white"
               >
                 {s}
               </button>
@@ -523,6 +524,8 @@ function Editor() {
           </div>
           {side === 'ask' ? (
             <ChatPanel room={stand?.id} />
+          ) : side === 'ideas' ? (
+            <IdeasPanel room={stand?.id} />
           ) : side === 'photos' ? (
             <PhotosPanel room={stand?.id} />
           ) : side === 'rooms' ? (

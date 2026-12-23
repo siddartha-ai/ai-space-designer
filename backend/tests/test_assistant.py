@@ -81,7 +81,7 @@ def ask(make_user, scene):
     def send(message="Marble floor", **more):
         return user.post(url, json={"message": message, "scene": scene, "room": "r1", **more})
 
-    send.url = url
+    send.url, send.user = url, user
     return send
 
 
@@ -195,3 +195,32 @@ def test_commands_that_do_not_fit_the_design(scene):
 def test_the_catalogue_covers_the_instructions():
     assert len(CATALOG["furniture"]) > 90 and len(CATALOG["finishes"]) > 60
     assert "## The catalogue" in assistant.instructions("instructions.md")
+
+
+def test_tips_are_checked_one_by_one(ai, ask, make_user, scene):
+    url = ask.url + "/tips"
+    tip = {
+        "subject": "material",
+        "title": "Lay marble",
+        "why": "It is bright.",
+        "commands": [FLOOR],
+    }
+    lost = {**tip, "commands": [{"op": "remove", "objects": ["nobody"]}]}
+    ai.says({"tips": [tip, lost]})
+    ai.says({"tips": [tip]})
+    body = {"scene": scene, "room": "r1", "known": ["Add a plant"]}
+    r = ask.user.post(url, json=body)
+    assert r.status_code == 200, r.text
+    assert r.json() == {"tips": [tip]}
+    first, second = ai.asked
+    assert "Add a plant" in first["messages"][0]["content"]
+    assert "This time: suggestions" in first["system"][0]["text"]
+    assert "White marble" in first["system"][0]["text"]
+    assert "tips.1.commands.0" in second["messages"][-1]["content"]
+
+    # a tip without a change is no tip, and somebody else's project stays closed
+    for _ in range(3):
+        ai.says({"tips": [{**tip, "commands": []}]})
+    assert ask.user.post(url, json=body).status_code == 502
+    assert make_user("bo@example.com").post(url, json=body).status_code == 404
+    assert ask.user.post(url, json={**body, "room": "r9"}).status_code == 422
