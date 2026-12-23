@@ -165,5 +165,5 @@ test('picture quality is kept on this computer, and credits are public', async (
   await page.reload()
   await expect(quality).toHaveValue('balanced')
   await page.goto('/credits')
-  await expect(page.getByRole('link', { name: 'Glam velvet sofa' })).toBeVisible()
+  await expect(page.getByRole('link', { name: /Amazon Berkeley Objects/ })).toBeVisible()
 })

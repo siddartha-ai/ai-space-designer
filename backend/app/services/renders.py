@@ -29,7 +29,7 @@ from app.schemas.render import Setup
 log = logging.getLogger("spaces.renders")
 PROGRAM = Path(__file__).parents[2] / "render" / "picture.py"
 # samples for every point of the picture, and the noise at which a point is good enough
-QUALITY = {"preview": (32, 0.08), "high": (192, 0.02), "ultra": (768, 0.008)}
+QUALITY = {"preview": (32, 0.08), "high": (96, 0.03), "ultra": (384, 0.01)}
 LOOKS = {"soft": "AgX - Base Contrast", "strong": "AgX - Medium High Contrast"}
 _wake = threading.Event()
 _stop = threading.Event()
