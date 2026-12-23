@@ -3,8 +3,9 @@ import * as THREE from 'three'
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js'
 import { addModel, type ModelName, type Placed, type ProductName } from './models'
 import { KINDS, type Kind, type MaterialKey, type SceneObject } from './scene'
-import { mix, rng } from './surfaces'
-import { finish, type Matter } from './textures'
+import { print } from './print'
+import { rng } from './surfaces'
+import { finish, picture, type Matter } from './textures'
 
 const plains = new Map<string, THREE.MeshStandardMaterial>()
 /** A smooth material in one colour */
@@ -60,6 +61,11 @@ function wrap(g: THREE.BufferGeometry, s: Stuff, along: 'x' | 'y' | 'z', shift: 
   }
   g.setAttribute('uv', new THREE.BufferAttribute(uv, 2))
   return g
+}
+/** Lays one picture over the top of a flat piece. */
+function cover(g: THREE.BufferGeometry, w: number, d: number) {
+  const { position: p, uv } = g.attributes
+  for (let i = 0; i < p.count; i++) uv.setXY(i, p.getX(i) / w + 0.5, 0.5 - p.getZ(i) / d)
 }
 function maker(grp: THREE.Group) {
   let count = 0
@@ -216,6 +222,44 @@ const BUILD: Partial<Record<Kind, (b: Maker, c?: string) => unknown>> = {
       else b.model('vase', { ...at, scale: 0.75, color: '#a7b3a4' })
     })
   },
+  georug: (b) => {
+    const o = b.box(3, 0.018, 2.2, 0, 0, 0, { m: picture('georug', 1, 0.8), w: 3, h: 2.2 }, 0.006)
+    cover(o.geometry, 3, 2.2)
+  },
+  plainrug: (b, c = KINDS.plainrug.color) => b.box(1.2, 0.018, 0.7, 0, 0, 0, stuff('carpet', c), 0.008),
+  shelfset: (b) => {
+    b.model('floatshelf')
+    b.model('cactus', { x: 0.38, y: 0.025, z: 0.12, scale: 1.15 })
+    const pages = solid('#f3efe6', 0.9)
+    for (const [w, h, d, y, r, c] of [
+      [0.25, 0.026, 0.18, 0.025, 0.12, '#d9c7a4'],
+      [0.24, 0.03, 0.17, 0.051, -0.1, '#a9343a'],
+    ] as const) {
+      b.box(w - 0.008, h - 0.006, d - 0.01, 0.02, y + 0.003, 0.12, pages, 0.001).rotation.y = r
+      for (const k of [y, y + h - 0.003]) b.box(w, 0.003, d, 0.02, k, 0.12, solid(c, 0.6), 0.001).rotation.y = r
+      const spine = b.box(
+        0.004,
+        h,
+        d,
+        0.02 - Math.cos(r) * (w / 2),
+        y,
+        0.12 + Math.sin(r) * (w / 2),
+        solid(c, 0.6),
+        0.001,
+      )
+      spine.rotation.y = r
+    }
+    // a small picture that leans on the wall
+    const f = b.box(0.2, 0.27, 0.014, -0.36, 0.026, 0.075, solid('#d6d3cd', 0.4), 0.003)
+    f.rotation.x = -0.2
+    const p = b.put(new THREE.PlaneGeometry(0.17, 0.24), { m: print('#c9a05a', 5), w: 1, h: 1 }, 0, 0.135, 0.0075)
+    f.add(p)
+  },
+  bedsideset: (b) => {
+    b.model('floatnight')
+    b.model('flowers', { x: -0.14, y: 0.17, z: 0.2, scale: 1.9 })
+    b.model('books', { x: 0.13, y: 0.17, z: 0.2, rot: 0.15, scale: 0.7 })
+  },
   plant: (b) => b.model('potted-plant', { x: 0.05, z: 0.09, scale: 1.45 }),
   basket: (b) => b.model('basket'),
   singlebed: (b, c) => {
@@ -240,42 +284,6 @@ const BUILD: Partial<Record<Kind, (b: Maker, c?: string) => unknown>> = {
     b.put(new THREE.PlaneGeometry(w - 0.2, h - 0.24), { m: print(c), w: 1, h: 1 }, 0, 0, 0.016).castShadow = false
   },
 }
-/** An abstract landscape in the chosen colour */
-function print(c: string) {
-  const cv = document.createElement('canvas'),
-    R = rng(11)
-  cv.width = 340
-  cv.height = 430
-  const g = cv.getContext('2d')!,
-    sky = g.createLinearGradient(0, 0, 0, 430)
-  sky.addColorStop(0, mix(c, '#f6ebdf', 0.72))
-  sky.addColorStop(1, mix(c, '#fbf4ea', 0.9))
-  g.fillStyle = sky
-  g.fillRect(0, 0, 340, 430)
-  g.fillStyle = mix(c, '#e8b48c', 0.25)
-  g.beginPath()
-  g.arc(214, 138, 56, 0, 7)
-  g.fill()
-  for (let k = 0; k < 5; k++) {
-    g.fillStyle = mix(mix(c, '#f3dcc8', 0.6 - k * 0.12), '#2a1a1c', k * 0.13)
-    g.beginPath()
-    g.moveTo(0, 430)
-    const y = 200 + k * 46,
-      a = R() * 6,
-      q = 20 + R() * 22
-    for (let x = 0; x <= 340; x += 5) g.lineTo(x, y + Math.sin(x / (52 + k * 9) + a) * q + Math.sin(x / 21 + a * 2) * 5)
-    g.lineTo(340, 430)
-    g.fill()
-  }
-  for (let i = 0; i < 9000; i++) {
-    g.fillStyle = `rgba(${R() < 0.5 ? '255,250,240' : '60,30,25'},${R() * 0.09})`
-    g.fillRect(R() * 340, R() * 430, 2, 1)
-  }
-  const t = new THREE.CanvasTexture(cv)
-  t.colorSpace = THREE.SRGBColorSpace
-  return new THREE.MeshStandardMaterial({ map: t, roughness: 0.9 })
-}
-
 export function buildObject(o: Pick<SceneObject, 'kind' | 'color'>, ceiling: number): THREE.Group {
   const g = new THREE.Group()
   const b = maker(g),

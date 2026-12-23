@@ -137,7 +137,7 @@ async function average(image) {
 
 const products = JSON.parse(readFileSync(list, "utf8"));
 const jobs = Object.entries(products).filter(
-  ([k]) => !only.length || only.includes(k),
+  ([k, p]) => !p.own && (!only.length || only.includes(k)),
 );
 async function make([name, p]) {
   const doc = await io.read(path.join(from, p.source + ".glb")),

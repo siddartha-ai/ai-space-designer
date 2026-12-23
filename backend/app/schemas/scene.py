@@ -32,6 +32,27 @@ class Level(Strict):
 Point = tuple[Metres, Metres]
 
 
+class Skirting(Strict):
+    height: Annotated[float, Field(ge=0.01, le=1.5, allow_inf_nan=False)] = 0.09
+    color: Colour = "#fbf6f2"
+
+
+class Beam(Strict):
+    """A beam along the top of the walls."""
+
+    height: Annotated[float, Field(ge=0.02, le=1.5, allow_inf_nan=False)]
+    depth: Annotated[float, Field(ge=0.01, le=1, allow_inf_nan=False)]
+    color: Colour
+
+
+class Trim(Strict):
+    skirting: Skirting = Skirting()
+    beam: Beam | None = None
+    # a lowered edge with a hidden strip of light
+    cove: bool = False
+    downlights: bool = False
+
+
 class Room(Strict):
     """`points` are the inside corners, clockwise as seen on the plan, relative to x and z.
     Wall number i runs from corner i to the next one."""
@@ -47,6 +68,9 @@ class Room(Strict):
     floor: Surface
     walls: Surface
     ceiling: Surface
+    # walls with a finish of their own, by wall number
+    own_walls: dict[Annotated[str, Field(pattern=r"^\d{1,2}$")], Surface] = {}
+    trim: Trim = Trim()
 
     @model_validator(mode="after")
     def shape_is_valid(self) -> "Room":
@@ -55,6 +79,8 @@ class Room(Strict):
             raise ValueError("Room corners must run clockwise around a real area")
         if any(math.dist(p[i], p[(i + 1) % n]) < 0.05 for i in range(n)):
             raise ValueError("Room corners are too close together")
+        if any(int(i) >= n for i in self.own_walls):
+            raise ValueError("A wall finish is on a wall that does not exist")
         for i in range(n):
             for j in range(i + 2, n - (i == 0)):
                 if _cross(p[i], p[i + 1], p[j], p[(j + 1) % n]):
@@ -92,6 +118,8 @@ class Opening(Strict):
     sill: Annotated[float, Field(ge=0, le=19, allow_inf_nan=False)] = 0
     style: Literal["standard", "double", "sliding", "glass", "full"] = "standard"
     frame: Colour | None = None
+    # height of a bar across a window
+    bar: Annotated[float, Field(ge=0.1, le=20, allow_inf_nan=False)] | None = None
 
 
 class Stairs(Strict):

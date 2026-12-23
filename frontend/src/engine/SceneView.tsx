@@ -3,6 +3,7 @@ import { Canvas, useFrame, useThree, type ThreeEvent } from '@react-three/fiber'
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import * as THREE from 'three'
 import type { OrbitControls as Orbit } from 'three-stdlib'
+import type { Stage } from './exportScene'
 import { buildObject, disposeObject } from './furniture'
 import { Lights, SoftShading, Surroundings, type Extent } from './Look'
 import { useQuality } from './quality'
@@ -32,7 +33,9 @@ import {
   hangs,
   KINDS,
   offFloor,
+  PLAIN_TRIM,
   sizeOf,
+  wallSurface,
   type Kind,
   type Opening,
   type Partition,
@@ -45,7 +48,11 @@ import {
 } from './scene'
 import { finish, type FinishOf } from './textures'
 import {
+  COVE,
+  coveGeometry,
+  downlights,
   flatGeometry,
+  hasCove,
   partitionGeometry,
   skirtingGeometry,
   slabGeometry,
@@ -58,7 +65,7 @@ import {
 /** The kind of thing that is dragged from the furniture list */
 export type CameraView = 'cutaway' | 'top' | 'inside'
 const TRIM = '#fbf6f2',
-  PLASTER = '#f0e2dc',
+  PLASTER = '#e9e4dd',
   PICK = '#ff8a6b'
 export const LOW = 1.15 // height walls are cut to when they are lowered
 
@@ -206,7 +213,7 @@ function Joinery({
     D = depth + 0.03,
     color = picked ? PICK : (o.frame ?? TRIM)
   if (h <= 0.02) return null
-  const panes = Math.max(1, Math.round(w / 0.9))
+  const panes = Math.max(1, Math.round(w / (o.bar ? 1.7 : 0.9)))
   const style = o.style ?? 'standard',
     glazed = style === 'glass' || style === 'sliding',
     inner = w - 2 * F,
@@ -261,6 +268,7 @@ function Joinery({
             : Array.from({ length: panes - 1 }, (_, i) => (
                 <Box key={i} size={[0.04, h, 0.05]} at={[((i + 1) / panes - 0.5) * w, h / 2, mid]} color={color} />
               ))}
+          {o.bar && o.bar < h - 0.1 ? <Box size={[inner, 0.05, 0.05]} at={[0, o.bar, mid]} color={color} /> : null}
         </>
       )}
       {o.kind === 'door' && whole && style === 'sliding' && (
@@ -373,13 +381,16 @@ function Wall({ room, index, scene, inside, low, evening, pick, selected }: Shar
     height = low ? Math.min(LOW, room.height) : room.height
   const holes = holesIn(scene, room, index),
     shared = sharedWith(scene.rooms, room, index),
-    tex = finish(room.walls)
+    surface = wallSurface(room, index),
+    tex = finish(surface),
+    trim = room.trim ?? PLAIN_TRIM,
+    { skirting, beam } = trim
   const thickness = shared.length ? WALL / 2 : WALL - 0.005
-  const key = JSON.stringify([room.points, height, thickness, holes.map((h) => [h.from, h.to, h.bottom, h.top])])
+  const key = JSON.stringify([trim, room.points, height, thickness, holes.map((h) => [h.from, h.to, h.bottom, h.top])])
   const g = useGeometry(
     () => ({
       ...wallGeometry(room.points, index, panelsOf(e.length, height, holes), thickness, tex),
-      skirting: skirtingGeometry(e.length, holes),
+      skirting: skirtingGeometry(e.length, holes, skirting.height, skirting.height > 0.2 ? 0.03 : 0.015),
     }),
     [key, tex, index],
   )
@@ -415,21 +426,47 @@ function Wall({ room, index, scene, inside, low, evening, pick, selected }: Shar
           castShadow
           onClick={pick && ((ev) => choose(ev, () => pick({ type: 'wall', id: room.id, wall: index })))}
         >
-          <FinishMaterial surface={room.walls} />
+          <FinishMaterial surface={surface} />
         </mesh>
         {chosen && <Glow geometry={g.finish} />}
         <mesh geometry={g.solid} castShadow receiveShadow>
-          <meshStandardMaterial color={PLASTER} roughness={0.95} />
+          <meshStandardMaterial color={painted.has(surface.material) ? surface.color : PLASTER} roughness={0.95} />
         </mesh>
         <mesh geometry={g.skirting} receiveShadow>
-          <meshStandardMaterial color={TRIM} roughness={0.55} />
+          <meshStandardMaterial color={skirting.color} roughness={0.5} />
         </mesh>
+        {beam && height === room.height && <Beam length={e.length} top={height - (index % 2) * 0.003} {...beam} thickness={thickness} />}
         {joinery(own.filter((h) => !joined(h)))}
       </Facing>
       <group position={place.position} rotation={[0, place.rotation, 0]}>
         {joinery(own.filter(joined))}
       </group>
     </>
+  )
+}
+/** Finishes that go around the ends of a wall */
+const painted = new Set(['paint', 'plaster'])
+/** A painted beam along the top of a wall, wrapped around both of its sides. */
+function Beam({
+  length,
+  top,
+  height,
+  depth,
+  color,
+  thickness,
+}: {
+  length: number
+  top: number
+  height: number
+  depth: number
+  color: string
+  thickness: number
+}) {
+  return (
+    <mesh position={[length / 2, top - height / 2 + 0.006, depth / 2 - thickness / 2]} castShadow receiveShadow>
+      <boxGeometry args={[length + 2 * thickness + 0.004, height, depth + thickness + 0.004]} />
+      <meshStandardMaterial color={color} roughness={0.5} />
+    </mesh>
   )
 }
 /** Hidden meshes still take clicks, and a drag to turn the view is not a click. */
@@ -478,9 +515,70 @@ function Inner({ p, room, scene, low, evening, pick, selected }: Shared3D & { p:
 }
 
 /* ---------- a room ---------- */
+const Cove = ({ geometry, color }: { geometry: ReturnType<typeof coveGeometry>; color: string }) => (
+  <>
+    {[geometry.ring, geometry.lip].map((g, i) => (
+      <mesh key={i} geometry={g} castShadow receiveShadow>
+        <meshStandardMaterial color={color} roughness={0.95} />
+      </mesh>
+    ))}
+  </>
+)
+/** The glow of the hidden strip on the ceiling. Drawn, not lit: only the live view needs it. */
+function Shine({ points }: { points: Point[] }) {
+  const g = useGeometry(() => {
+    const outer = offsetOutline(points, -COVE.wide + 0.05),
+      inner = offsetOutline(points, -COVE.wide - 0.75),
+      g = new THREE.BufferGeometry(),
+      at: number[] = [],
+      col: number[] = []
+    outer.forEach((a, i) => {
+      const j = (i + 1) % outer.length,
+        [b, c, d] = [outer[j], inner[j], inner[i]]
+      for (const [p, k] of [
+        [a, 1],
+        [b, 1],
+        [c, 0],
+        [a, 1],
+        [c, 0],
+        [d, 0],
+      ] as const) {
+        at.push(p[0], -0.004, p[1])
+        col.push(k, k * 0.72, k * 0.4)
+      }
+    })
+    g.setAttribute('position', new THREE.Float32BufferAttribute(at, 3))
+    g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3))
+    return g
+  }, [JSON.stringify(points)])
+  return (
+    <mesh geometry={g} raycast={() => null}>
+      <meshBasicMaterial
+        vertexColors
+        transparent
+        opacity={0.45}
+        blending={THREE.AdditiveBlending}
+        depthWrite={false}
+        side={THREE.DoubleSide}
+      />
+    </mesh>
+  )
+}
+const Downlight = ({ at }: { at: [number, number, number] }) => (
+  <group position={at}>
+    <mesh position={[0, -0.003, 0]}>
+      <cylinderGeometry args={[0.042, 0.045, 0.008, 28]} />
+      <meshStandardMaterial color="#e9e6e1" roughness={0.4} />
+    </mesh>
+    <mesh position={[0, -0.0075, 0]}>
+      <cylinderGeometry args={[0.03, 0.03, 0.002, 24]} />
+      <meshStandardMaterial color="#5b5650" emissive="#ffd9a0" emissiveIntensity={0.8} roughness={0.3} />
+    </mesh>
+  </group>
+)
 function RoomShell({ room, ...rest }: Shared3D & { room: Room }) {
   const { scene, inside, pick, selected } = rest,
-    ceiling = useRef<THREE.Mesh>(null),
+    ceiling = useRef<THREE.Group>(null),
     up = elevation(scene, room.level) + room.height
   const local = (p: Point): Point => [p[0] - room.x, p[1] - room.z]
   const below = holesInFloor(scene, room).map((h) => h.map(local)),
@@ -490,12 +588,13 @@ function RoomShell({ room, ...rest }: Shared3D & { room: Room }) {
     () => ({
       floor: flatGeometry(room.points, below, tex),
       slab: slabGeometry(room.points, below, SLAB - 0.01),
+      cove: room.trim?.cove && hasCove(room.points) ? coveGeometry(room.points) : null,
       ceiling: flatGeometry(offsetOutline(room.points, 0.04), scene.levels.length > room.level + 1 ? above : [], {
         w: 1,
         h: 1,
       }),
     }),
-    [JSON.stringify([room.points, below, above]), tex, scene.levels.length],
+    [JSON.stringify([room.points, below, above, room.trim?.cove]), tex, scene.levels.length],
   )
   useFrame(({ camera }) => {
     ceiling.current!.visible = camera.position.y < up
@@ -513,14 +612,24 @@ function RoomShell({ room, ...rest }: Shared3D & { room: Room }) {
       <mesh geometry={g.slab} position={[0, -0.006, 0]} receiveShadow castShadow>
         <meshStandardMaterial color={PLASTER} roughness={0.9} />
       </mesh>
-      <mesh ref={ceiling} geometry={g.ceiling} position={[0, room.height, 0]} castShadow>
-        <meshStandardMaterial
-          color={room.ceiling.color}
-          roughness={1}
-          side={THREE.BackSide}
-          shadowSide={THREE.DoubleSide}
-        />
-      </mesh>
+      <group ref={ceiling} position={[0, room.height, 0]}>
+        <mesh geometry={g.ceiling} castShadow>
+          <meshStandardMaterial
+            color={room.ceiling.color}
+            roughness={1}
+            side={THREE.BackSide}
+            shadowSide={THREE.DoubleSide}
+          />
+        </mesh>
+        {g.cove && (
+          <>
+            <Cove geometry={g.cove} color={room.ceiling.color} />
+            <Shine points={room.points} />
+          </>
+        )}
+        {room.trim?.downlights &&
+          downlights(room.points).map(([x, z], i) => <Downlight key={i} at={[x, g.cove ? -COVE.drop : 0, z]} />)}
+      </group>
       {room.points.map((_, i) => (
         <Wall key={i} room={room} index={i} {...rest} />
       ))}
@@ -788,6 +897,16 @@ function Landing({ floor, target }: { floor: number; target: { current: ((e: Dra
   }, [aim, floor, target])
   return null
 }
+function Report({ to }: { to: (stage: Stage | null) => void }) {
+  const scene = useThree((s) => s.scene),
+    camera = useThree((s) => s.camera) as THREE.PerspectiveCamera,
+    gl = useThree((s) => s.gl)
+  useEffect(() => {
+    to({ scene, camera, gl })
+    return () => to(null)
+  }, [to, scene, camera, gl])
+  return null
+}
 type V3 = [number, number, number]
 /** Lengths measured between two points that are clicked. */
 function Tapes({ points, units }: { points: V3[]; units: Scene['units'] }) {
@@ -919,6 +1038,7 @@ export default function SceneView({
   onSelect: onPick,
   edit,
   measuring = false,
+  onStage,
 }: {
   scene: Scene
   level?: number | 'all'
@@ -936,6 +1056,8 @@ export default function SceneView({
   edit?: Edit3D
   /** Clicks measure the distance between two points */
   measuring?: boolean
+  /** Gets the parts of the running view, for rendering a picture of it */
+  onStage?: (stage: Stage | null) => void
 }) {
   const [tape, setTape] = useState<V3[]>([]),
     [was, setWas] = useState(measuring),
@@ -995,6 +1117,7 @@ export default function SceneView({
         <Surroundings evening={evening} inside={inside} />
         <Lights box={box} rooms={shown} evening={evening} inside={inside} base={base} quality={quality} />
         {quality !== 'draft' && <SoftShading quality={quality} />}
+        {onStage && <Report to={onStage} />}
         {edit && <Landing floor={standing ? elevation(scene, standing.level) : base} target={landing} />}
         <Tapes points={tape} units={scene.units} />
         <group
