@@ -13,6 +13,7 @@ import {
   type Category,
   type Units,
 } from '../engine/scene'
+import { SHOWROOM_NAMES, SHOWROOMS } from '../engine/showrooms'
 import { buildScene, FLOOR_SIZE, STARTERS, starterScene } from '../engine/starters'
 import { api, messageOf } from '../lib/api'
 
@@ -50,12 +51,12 @@ export default function NewProject() {
   const scene = built.scene && (furnished ? built.scene : { ...built.scene, objects: [] })
   const title = name.trim() || `My ${CATEGORIES[category].toLowerCase().replace('custom', 'space')}`
   const set = (i: number) => (v: number) => setOwn(size.map((x, j) => (i === j ? v : x)) as [number, number, number])
-  const create = async () => {
-    if (!scene) return
+  const create = async (what = { name: title, category, scene }) => {
+    if (!what.scene) return
     setBusy(true)
     setError('')
     try {
-      const p = await api.createProject({ name: title, category, scene })
+      const p = await api.createProject({ ...what, scene: what.scene })
       go(`/app/projects/${p.id}`, { replace: true })
     } catch (e) {
       setError(messageOf(e))
@@ -139,6 +140,33 @@ export default function NewProject() {
                   ))}
                 </div>
               </fieldset>
+            )}
+            {step === 0 && (
+              <section className="mt-8" aria-labelledby="ready-made">
+                <h3 id="ready-made" className="text-xl">
+                  Or start from a finished room
+                </h3>
+                <div className="mt-3 grid gap-3 sm:grid-cols-2">
+                  {(Object.keys(SHOWROOMS) as (keyof typeof SHOWROOMS)[]).map((k) => (
+                    <button
+                      key={k}
+                      type="button"
+                      disabled={busy}
+                      onClick={() =>
+                        void create({ name: name.trim() || SHOWROOM_NAMES[k], category: 'room', scene: SHOWROOMS[k]() })
+                      }
+                      className="overflow-hidden rounded-xl border-2 border-line text-left hover:border-wine"
+                    >
+                      <img
+                        src={`${import.meta.env.BASE_URL}rooms/${k}.webp`}
+                        alt=""
+                        className="aspect-16/9 w-full bg-stage object-cover"
+                      />
+                      <span className="block p-3 font-semibold">{SHOWROOM_NAMES[k]}</span>
+                    </button>
+                  ))}
+                </div>
+              </section>
             )}
             {step === 1 && (
               <div className="mt-5 max-w-md space-y-6">
