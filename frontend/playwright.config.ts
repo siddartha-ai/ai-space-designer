@@ -1,0 +1,34 @@
+import { defineConfig } from '@playwright/test'
+
+// Runs its own copy of the app on other ports, against the test database.
+const site = 'http://localhost:5174'
+const python = process.platform === 'win32' ? '.venv\\Scripts\\python.exe' : '.venv/bin/python'
+const DATABASE_URL = process.env.TEST_DATABASE_URL ?? 'postgresql+psycopg://spaces:spaces@localhost:5432/spaces_test'
+
+export default defineConfig({
+  testDir: 'e2e',
+  timeout: 45_000,
+  fullyParallel: true,
+  workers: 2,
+  use: {
+    baseURL: site,
+    trace: 'retain-on-failure',
+    launchOptions: {
+      executablePath: process.env.CHROMIUM_PATH,
+      args: ['--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'],
+    },
+  },
+  webServer: [
+    {
+      command: `${python} -m alembic upgrade head && ${python} -m uvicorn app.main:app --port 8001`,
+      cwd: '../backend',
+      url: 'http://127.0.0.1:8001/api/health',
+      env: { DATABASE_URL, ALLOWED_ORIGINS: site },
+    },
+    {
+      command: 'npx vite build && npx vite preview --port 5174 --strictPort',
+      url: site,
+      env: { API_URL: 'http://127.0.0.1:8001' },
+    },
+  ],
+})
