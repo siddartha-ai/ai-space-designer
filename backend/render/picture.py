@@ -19,6 +19,9 @@ import bpy
 import numpy as np
 from mathutils import Matrix, Vector
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import garden  # noqa: E402
+
 UP = Matrix(((1, 0, 0, 0), (0, 0, -1, 0), (0, 1, 0, 0), (0, 0, 0, 1)))  # glTF axes to Blender axes
 
 
@@ -73,8 +76,8 @@ def as_glass(mat):
     front.operation = "MULTIPLY_ADD"
     back = t.nodes.new("ShaderNodeNewGeometry")
     t.links.new(back.outputs["Backfacing"], front.inputs[0])
-    front.inputs[1].default_value = -1
-    front.inputs[2].default_value = 1
+    front.inputs[1].default_value = -0.5  # coated glass mirrors half as much
+    front.inputs[2].default_value = 0.5
     seen = t.nodes.new("ShaderNodeMath")
     seen.operation = "MULTIPLY"
     t.links.new(only.outputs[0], seen.inputs[0])
@@ -145,39 +148,41 @@ def materials():
 
 
 # ---------- light ----------
-def world(scene, light, folder):
-    """The surroundings. A plain sky gives the light; a picture of a garden is what you see outside."""
+def world(scene, light):
+    """A plain sky gives the light. The camera sees a brighter or darker one behind the garden."""
     w = scene.world = bpy.data.worlds.new("sky")
     t = w.node_tree
     t.nodes.clear()
     out = t.nodes.new("ShaderNodeOutputWorld")
     at = t.nodes.new("ShaderNodeTexCoord")
-
     split = t.nodes.new("ShaderNodeSeparateXYZ")
     t.links.new(at.outputs["Generated"], split.inputs[0])
-    ramp = t.nodes.new("ShaderNodeValToRGB")
     height = node(t, "ShaderNodeMapRange", **{"From Min": -1, "From Max": 1})
     t.links.new(split.outputs[2], height.inputs[0])
-    t.links.new(height.outputs[0], ramp.inputs[0])
+
+    def sky(strength, *stops):
+        ramp = t.nodes.new("ShaderNodeValToRGB")
+        e = ramp.color_ramp.elements
+        while len(e) < len(stops):
+            e.new(0.5)
+        for spot, (where, colour) in zip(e, stops, strict=True):
+            spot.position, spot.color = where, (*colour, 1)
+        t.links.new(height.outputs[0], ramp.inputs[0])
+        plain = node(t, "ShaderNodeBackground", Strength=strength)
+        t.links.new(ramp.outputs[0], plain.inputs[0])
+        return plain
+
     r, g, b = light.get("sky_color", (0.8, 0.9, 1))
-    stops = ramp.color_ramp.elements
-    stops[0].position, stops[0].color = 0.47, (0.2 * r, 0.2 * g, 0.17 * b, 1)  # the ground
-    stops[1].position, stops[1].color = 0.53, ((1 + r) / 2, (1 + g) / 2, (1 + b) / 2, 1)
-    high = stops.new(1)
-    high.color = (r, g, b, 1)
-    plain = node(t, "ShaderNodeBackground", Strength=light.get("sky", 1))
-    t.links.new(ramp.outputs[0], plain.inputs[0])
-
-    turn = t.nodes.new("ShaderNodeMapping")
-    turn.inputs["Rotation"].default_value = (0, 0, math.radians(light.get("view_turn", 0)))
-    t.links.new(at.outputs["Generated"], turn.inputs[0])
-    env = t.nodes.new("ShaderNodeTexEnvironment")
-    env.image = bpy.data.images.load(os.path.join(folder, "forest.exr"))
-    env.interpolation = "Cubic"
-    t.links.new(turn.outputs[0], env.inputs[0])
-    seen = node(t, "ShaderNodeBackground", Strength=light.get("view", 1))
-    t.links.new(env.outputs[0], seen.inputs[0])
-
+    ground = (0.2 * r, 0.2 * g, 0.17 * b)
+    pale = ((1 + r) / 2, (1 + g) / 2, (1 + b) / 2)
+    plain = sky(light.get("sky", 1), (0.47, ground), (0.53, pale), (1, (r, g, b)))
+    seen = sky(
+        light.get("view", 1),
+        (0.47, ground),
+        (0.5, (0.86, 0.93, 1)),
+        (0.7, (0.42, 0.68, 1)),
+        (1, (0.2, 0.42, 0.9)),
+    )
     ray = t.nodes.new("ShaderNodeLightPath")
     either = t.nodes.new("ShaderNodeMath")
     either.operation = "MAXIMUM"
@@ -213,34 +218,79 @@ def lamp(scene, kind, name, power, colour, at=None, **more):
     return o
 
 
-def lights(scene, light):
+def lights(scene, light, room=None, outside=None):
     sun = light.get("sun")
-    if sun and sun["power"] > 0:
+    # the garden has a sun of its own, so that trees keep their shadows but do
+    # not darken the room
+    for part in [room, outside] if outside else [None]:
+        if not (sun and sun["power"] > 0):
+            break
         o = lamp(
-            scene, "SUN", "sun", sun["power"], temperature(sun.get("kelvin", 5200)),
+            scene,
+            "SUN",
+            "sun",
+            sun["power"],
+            temperature(sun.get("kelvin", 5200)),
             angle=math.radians(sun.get("softness", 0.6)),
         )
         o.rotation_euler = (-vec(sun["from"])).to_track_quat("-Z", "Y").to_euler()
+        if part:
+            o.light_linking.receiver_collection = part
+            o.light_linking.blocker_collection = part
     for i, w in enumerate(light.get("windows", [])):
         # tells Cycles where daylight comes in, which makes the picture cleaner
-        o = lamp(scene, "AREA", f"window{i}", 1, (1, 1, 1), w["at"], shape="RECTANGLE",
-                 size=w["size"][0], size_y=w["size"][1])
+        o = lamp(
+            scene,
+            "AREA",
+            f"window{i}",
+            1,
+            (1, 1, 1),
+            w["at"],
+            shape="RECTANGLE",
+            size=w["size"][0],
+            size_y=w["size"][1],
+        )
         o.data.cycles.is_portal = True
         o.rotation_euler = (vec(w["in"])).to_track_quat("-Z", "Y").to_euler()
     warm = temperature(light.get("lamp_kelvin", 2900))
     for i, p in enumerate(light.get("lamps", [])):
-        lamp(scene, "POINT", f"lamp{i}", p["power"], warm, p["at"],
-             shadow_soft_size=p.get("size", 0.035))
+        lamp(
+            scene,
+            "POINT",
+            f"lamp{i}",
+            p["power"],
+            warm,
+            p["at"],
+            shadow_soft_size=p.get("size", 0.035),
+        )
     for i, s in enumerate(light.get("strips", [])):
-        o = lamp(scene, "AREA", f"strip{i}", s["power"], warm, s["at"], shape="RECTANGLE",
-                 size=s["size"][0], size_y=s["size"][1])
+        o = lamp(
+            scene,
+            "AREA",
+            f"strip{i}",
+            s["power"],
+            warm,
+            s["at"],
+            shape="RECTANGLE",
+            size=s["size"][0],
+            size_y=s["size"][1],
+        )
         z = -vec(s["to"]).normalized()  # lamps shine along their own -z
         x = vec(s["along"]).normalized()
         y = z.cross(x).normalized()
         o.matrix_world = Matrix.Translation(vec(s["at"])) @ Matrix((x, y, z)).transposed().to_4x4()
     for i, s in enumerate(light.get("spots", [])):
-        o = lamp(scene, "SPOT", f"spot{i}", s["power"], warm, s["at"], shadow_soft_size=0.025,
-                 spot_size=math.radians(75), spot_blend=0.8)
+        o = lamp(
+            scene,
+            "SPOT",
+            f"spot{i}",
+            s["power"],
+            warm,
+            s["at"],
+            shadow_soft_size=0.025,
+            spot_size=math.radians(75),
+            spot_blend=0.8,
+        )
         o.rotation_euler = (0, 0, 0)
 
 
@@ -310,6 +360,7 @@ def settings(scene, job):
     if job["light"].get("white"):
         view.use_white_balance = True
         view.white_balance_temperature = job["light"]["white"]
+        view.white_balance_tint = job["light"].get("tint", 10)
     view.exposure = job.get("exposure", 0)
 
 
@@ -351,11 +402,18 @@ def main(path):
     scene = start()
     bpy.ops.import_scene.gltf(filepath=job["glb"])
     materials()
-    folder = job.get("skies") or os.path.join(
-        bpy.utils.resource_path("LOCAL"), "datafiles", "studiolights", "world"
-    )
-    world(scene, job["light"], folder)
-    lights(scene, job["light"])
+    light, room, outside = job["light"], None, None
+    world(scene, light)
+    if light.get("windows"):
+        room = bpy.data.collections.new("room")
+        scene.collection.children.link(room)
+        for o in scene.objects:
+            if o.type == "MESH":
+                room.objects.link(o)
+        eye = vec(job["camera"]["matrix"][12:15])
+        ground, dim = job.get("ground", -0.15), job.get("dim", 0.3)
+        outside = garden.grow(scene, light["windows"], ground, eye, dim)
+    lights(scene, light, room, outside)
     if job.get("backdrop"):
         backdrop(scene, job["backdrop"])
     camera(scene, job["camera"], job["size"])

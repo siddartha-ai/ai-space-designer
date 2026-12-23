@@ -7,8 +7,10 @@ import {
   formatLength,
   MATERIALS,
   OPENINGS,
+  PLAIN_TRIM,
   surface,
   typeOf,
+  wallSurface,
   WALLS,
   type MaterialKey,
   type Opening,
@@ -16,8 +18,10 @@ import {
   type Room,
   type Scene,
   type Surface,
+  type Trim,
 } from '../engine/scene'
 import { useEditor } from '../stores/editor'
+import { hasCove } from '../engine/wallMesh'
 import { LengthField } from './LengthField'
 import { ObjectPanel } from './ObjectPanel'
 
@@ -216,6 +220,7 @@ function RoomPanel({ room, scene }: { room: Room; scene: Scene }) {
       />
       <Finish label="Floor" list={FLOORS} value={room.floor} onChange={(floor) => set({ floor })} />
       <Finish label="Walls" list={WALLS} value={room.walls} onChange={(walls) => set({ walls })} />
+      <Details room={room} scene={scene} set={(trim) => set({ trim })} />
       <div className="grid grid-cols-2 gap-2">
         <button
           className="btn-line px-2"
@@ -242,6 +247,72 @@ function RoomPanel({ room, scene }: { room: Room; scene: Scene }) {
         </Danger>
       )}
     </div>
+  )
+}
+
+const Check = ({
+  on,
+  set,
+  disabled,
+  children,
+}: {
+  on: boolean
+  set: (on: boolean) => void
+  disabled?: boolean
+  children: ReactNode
+}) => (
+  <label className="flex min-h-11 items-center gap-2.5 has-disabled:opacity-50">
+    <input
+      type="checkbox"
+      checked={on}
+      disabled={disabled}
+      onChange={(e) => set(e.target.checked)}
+      className="size-4 shrink-0 accent-wine"
+    />
+    {children}
+  </label>
+)
+/** Skirting boards, beams and light in the ceiling */
+function Details({ room, scene, set }: { room: Room; scene: Scene; set: (t: Trim) => void }) {
+  const t = room.trim ?? PLAIN_TRIM,
+    { skirting, beam } = t,
+    fits = hasCove(room.points)
+  return (
+    <details className="rounded-lg border border-line px-3">
+      <summary className="flex min-h-11 items-center font-medium">Skirting and ceiling</summary>
+      <div className="space-y-2 pb-3">
+        <div className="grid grid-cols-[minmax(0,1fr)_48px] items-end gap-2">
+          <LengthField
+            label="Skirting height"
+            value={skirting.height}
+            units={scene.units}
+            min={0.01}
+            max={0.4}
+            onChange={(height) => set({ ...t, skirting: { ...skirting, height } })}
+          />
+          <Colour
+            value={skirting.color}
+            label="Skirting colour"
+            onPick={(color) => set({ ...t, skirting: { ...skirting, color } })}
+          />
+        </div>
+        <Check
+          on={!!beam}
+          set={(on) => set({ ...t, beam: on ? { height: 0.2, depth: 0.12, color: '#a97c50' } : null })}
+        >
+          Beam along the top of the walls
+        </Check>
+        {beam && (
+          <Colour value={beam.color} label="Beam colour" onPick={(color) => set({ ...t, beam: { ...beam, color } })} />
+        )}
+        <Check on={!!t.cove && fits} disabled={!fits} set={(cove) => set({ ...t, cove })}>
+          Hidden light around the ceiling
+        </Check>
+        <Check on={!!t.downlights} set={(downlights) => set({ ...t, downlights })}>
+          Small lights in the ceiling
+        </Check>
+      </div>
+    </details>
   )
 }
 
@@ -286,11 +357,26 @@ function WallPanel({ room, wall, scene }: { room: Room; wall: number; scene: Sce
         </div>
       </div>
       <Finish
-        label="Finish on every wall"
+        label="Finish on this wall"
         list={WALLS}
-        value={room.walls}
-        onChange={(walls) => change(plan.editRoom(scene, room.id, { walls }))}
+        value={wallSurface(room, wall)}
+        onChange={(s) => change(plan.finishWall(scene, room.id, wall, s))}
       />
+      <div className="grid grid-cols-2 gap-2">
+        <button
+          className="btn-line px-2 leading-tight"
+          onClick={() => change(plan.editRoom(scene, room.id, { walls: wallSurface(room, wall), own_walls: {} }))}
+        >
+          Use on every wall
+        </button>
+        <button
+          className="btn-line px-2 leading-tight"
+          disabled={!room.own_walls?.[wall]}
+          onClick={() => change(plan.finishWall(scene, room.id, wall, null))}
+        >
+          Same as the others
+        </button>
+      </div>
       <button
         className="btn-line w-full"
         disabled={length < 1.2}
@@ -371,6 +457,11 @@ function OpeningPanel({ o, scene, onRemove }: { o: Opening; scene: Scene; onRemo
           onChange={(v) => set({ offset: v + o.width / 2 })}
         />
       </div>
+      {o.kind === 'window' && (
+        <Check on={o.bar != null} set={(on) => set({ bar: on ? Math.min(0.9, o.height / 2) : null })}>
+          A bar across the glass
+        </Check>
+      )}
       {o.kind !== 'opening' && (
         <div className="grid grid-cols-[minmax(0,1fr)_48px] items-center gap-2">
           <p className="font-medium">Frame colour</p>

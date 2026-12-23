@@ -119,3 +119,8 @@ export function oakBedroom(): Scene {
   )
 }
 export const SHOWROOMS = { blue: blueBedroom, oak: oakBedroom }
+
+export const SHOWROOM_NAMES: Record<keyof typeof SHOWROOMS, string> = {
+  oak: 'Oak and marble bedroom',
+  blue: 'Blue bedroom',
+}

@@ -27,6 +27,7 @@ import {
   type Hole,
 } from './geometry'
 import { footprint } from './plan'
+import type { Shot } from './shoot'
 import {
   formatLength,
   FURNITURE,
@@ -244,6 +245,7 @@ function Joinery({
           <mesh position={[0, h / 2, mid]}>
             <boxGeometry args={[w - 2 * F, h - (whole ? F : 0), 0.012]} />
             <meshStandardMaterial
+              name="glass"
               color={evening ? '#2f3f66' : '#eef6fa'}
               transparent
               opacity={evening ? 0.45 : 0.12}
@@ -435,7 +437,9 @@ function Wall({ room, index, scene, inside, low, evening, pick, selected }: Shar
         <mesh geometry={g.skirting} receiveShadow>
           <meshStandardMaterial color={skirting.color} roughness={0.5} />
         </mesh>
-        {beam && height === room.height && <Beam length={e.length} top={height - (index % 2) * 0.003} {...beam} thickness={thickness} />}
+        {beam && height === room.height && (
+          <Beam length={e.length} top={height - (index % 2) * 0.003} {...beam} thickness={thickness} />
+        )}
         {joinery(own.filter((h) => !joined(h)))}
       </Facing>
       <group position={place.position} rotation={[0, place.rotation, 0]}>
@@ -967,7 +971,9 @@ function CameraRig({
   stand,
   base,
   reset,
+  shot,
 }: {
+  shot?: Shot | null
   box: Extent
   view: CameraView
   stand: { at: Point; to: Point } | null
@@ -979,13 +985,32 @@ function CameraRig({
   const aspect = useThree((s) => s.size.width / s.size.height),
     invalidate = useThree((s) => s.invalidate)
   const now = useRef({ box, stand, base })
+  const told = shot && JSON.stringify(shot)
   useLayoutEffect(() => {
     now.current = { box, stand, base }
   })
   useLayoutEffect(() => {
     if (!controls) return
     const { box: b, stand: s, base: y } = now.current
-    if (view === 'inside' && s) {
+    const set = told ? (JSON.parse(told) as Shot) : null
+    camera.near = set?.height ? 20 : 0.08
+    if (set) {
+      const at = new THREE.Vector3(...set.at),
+        to = new THREE.Vector3(...set.to),
+        look = to.clone().sub(at)
+      if (set.height) {
+        // no perspective: the live view comes close to it from very far away
+        const FAR = 60
+        camera.fov = (Math.atan(set.height / 2 / FAR) * 360) / Math.PI
+        camera.position.copy(to).addScaledVector(look.normalize(), -FAR)
+        controls.target.copy(to)
+      } else {
+        camera.fov = set.fov
+        camera.position.copy(at)
+        if (view === 'inside') controls.target.copy(at).addScaledVector(look.normalize(), 0.5)
+        else controls.target.copy(to)
+      }
+    } else if (view === 'inside' && s) {
       camera.fov = aspect < 0.8 ? 78 : 64
       camera.position.set(s.at[0], y + 1.55, s.at[1])
       const d = dist(s.at, s.to) || 1
@@ -1020,7 +1045,7 @@ function CameraRig({
     camera.updateProjectionMatrix()
     controls.update()
     invalidate()
-  }, [camera, controls, aspect, invalidate, view, reset])
+  }, [camera, controls, aspect, invalidate, view, reset, told])
   return null
 }
 
@@ -1039,6 +1064,7 @@ export default function SceneView({
   edit,
   measuring = false,
   onStage,
+  shot,
 }: {
   scene: Scene
   level?: number | 'all'
@@ -1058,6 +1084,8 @@ export default function SceneView({
   measuring?: boolean
   /** Gets the parts of the running view, for rendering a picture of it */
   onStage?: (stage: Stage | null) => void
+  /** Puts the camera exactly here, instead of where the view would */
+  shot?: Shot | null
 }) {
   const [tape, setTape] = useState<V3[]>([]),
     [was, setWas] = useState(measuring),
@@ -1178,6 +1206,7 @@ export default function SceneView({
           view={view}
           base={standing ? elevation(scene, standing.level) : base}
           stand={standing ? standIn(scene, standing) : null}
+          shot={shot}
           reset={`${reset}/${level}/${standing?.id}`}
         />
       </Canvas>

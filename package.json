@@ -4,6 +4,7 @@
   "type": "module",
   "scripts": {
     "setup": "node scripts/setup.mjs",
+    "setup:render": "node scripts/setup-render.mjs",
     "dev": "node scripts/dev.mjs",
     "test": "node scripts/test.mjs",
     "gallery": "node scripts/gallery.mjs"

@@ -13,6 +13,8 @@ interface Preset {
   name: string
   /** The colour of light in kelvin that looks white in the picture */
   white: number
+  /** Takes pink out of the picture below zero, and green above zero */
+  tint: number
   /** The sun: height above the horizon and turn from the window in degrees, strength, and colour in kelvin */
   sun?: { height: number; turn: number; power: number; kelvin: number; softness: number }
   /** Light and colour of the sky */
@@ -27,32 +29,36 @@ export const LIGHTS = {
   morning: {
     name: 'Morning sun',
     white: 5400,
+    tint: 2,
     sun: { height: 27, turn: 38, power: 14, kelvin: 4700, softness: 0.7 },
     sky: { power: 2.2, color: [0.8, 0.9, 1] },
     view: 2.6,
     lamps: 0,
-    exposure: 0.1,
+    exposure: 0.4,
   },
   golden: {
     name: 'Golden hour',
-    white: 4250,
-    sun: { height: 17, turn: 44, power: 15, kelvin: 3500, softness: 0.9 },
+    white: 4350,
+    tint: -9,
+    sun: { height: 17, turn: 44, power: 22, kelvin: 3500, softness: 0.9 },
     sky: { power: 1.6, color: [0.86, 0.92, 1] },
     view: 2.4,
     lamps: 0.6,
-    exposure: 0,
+    exposure: 0.35,
   },
   soft: {
     name: 'Soft daylight',
     white: 6300,
+    tint: 6,
     sky: { power: 4, color: [0.9, 0.95, 1] },
     view: 2.6,
     lamps: 0,
-    exposure: 0.2,
+    exposure: 0.55,
   },
   evening: {
     name: 'Evening, lamps on',
     white: 3500,
+    tint: -10,
     sky: { power: 0.12, color: [0.36, 0.5, 1] },
     view: 0.07,
     lamps: 1.4,
@@ -96,6 +102,7 @@ export interface Lighting {
   spots: { at: V3; power: number }[]
   lamp_kelvin: number
   white: number
+  tint: number
 }
 
 const roomAt = (scene: Scene, p: V3) =>
@@ -131,13 +138,16 @@ export function lightFor(scene: Scene, stage: Stage, name: LightName, kelvin = 2
   const main = [...wins].sort((a, b) => b.size[0] * b.size[1] - a.size[0] * a.size[1])[0]
   // indoors the sun comes in through the biggest window; from outside it stands behind the camera's left shoulder
   let from: V3 = [0, 0, 0]
-  if (p.sun) {
+  // a room seen from outside, with walls taken away, always gets some direction in its light
+  const sun =
+    p.sun ?? (main || !p.view || name === 'evening' ? null : { ...LIGHTS.morning.sun, power: 4, softness: 30 })
+  if (sun) {
     const look = stage.camera.getWorldDirection(new THREE.Vector3())
-    const deg = main ? Math.atan2(main.out[0], main.out[1]) : Math.atan2(-look.x, -look.z) - 0.35
+    const deg = main ? Math.atan2(main.out[0], main.out[1]) : Math.atan2(-look.x, -look.z) + 0.55
     // turned so that it shines away from the camera, across the room
     const side = main ? Math.sign(main.out[1] * -look.x + main.out[0] * look.z) || 1 : 1
-    const a = deg + (main ? (side * p.sun.turn * Math.PI) / 180 : 0),
-      h = ((main ? p.sun.height : 52) * Math.PI) / 180
+    const a = deg + (main ? (side * sun.turn * Math.PI) / 180 : 0),
+      h = ((main ? sun.height : 42) * Math.PI) / 180
     from = [Math.sin(a) * Math.cos(h), Math.sin(h), Math.cos(a) * Math.cos(h)]
   }
   const lamps: Lighting['lamps'] = [],
@@ -154,7 +164,7 @@ export function lightFor(scene: Scene, stage: Stage, name: LightName, kelvin = 2
           to: [-e.out[0] * 0.45, 1, -e.out[1] * 0.45],
           along: [e.dir[0], 0, e.dir[1]],
           size: [e.length, 0.012],
-          power: 9 * e.length * p.lamps,
+          power: 5 * e.length * p.lamps,
         })
     if (r.trim?.downlights)
       for (const q of downlights(worldPoints(r)))
@@ -172,8 +182,8 @@ export function lightFor(scene: Scene, stage: Stage, name: LightName, kelvin = 2
         })
     })
   return {
-    sun: p.sun ? { from, power: p.sun.power, kelvin: p.sun.kelvin, softness: p.sun.softness } : null,
-    sky: p.sky.power,
+    sun: sun && { from, power: main ? sun.power : sun.power * 0.45, kelvin: sun.kelvin, softness: sun.softness },
+    sky: main ? p.sky.power : p.sky.power * 0.45,
     sky_color: p.sky.color,
     view: p.view,
     view_turn: 0,
@@ -184,7 +194,18 @@ export function lightFor(scene: Scene, stage: Stage, name: LightName, kelvin = 2
     lamp_kelvin: kelvin,
     // a warmer picture comes from a camera set for colder light
     white: Math.round(p.white * 1.45 ** warmth),
+    tint: p.tint,
   }
+}
+
+/** Everything the render server needs to know besides the 3D file. */
+export interface Setup {
+  camera: ReturnType<typeof cameraOf> & { focus?: number; fstop?: number }
+  light: Lighting
+  exposure: number
+  contrast: 'soft' | 'strong'
+  /** A studio floor under a room that is seen from outside */
+  backdrop?: { y: number; color: V3 }
 }
 
 /* ---------- camera ---------- */
@@ -209,8 +230,8 @@ export type CameraName = keyof typeof CAMERAS
 /** Angle of view of a lens on a full-size camera, across the short side. */
 export const lens = (mm: number) => (2 * Math.atan(12 / mm) * 180) / Math.PI
 
-/** The camera for a room. `aspect` is width over height of the picture. */
-export function shotOf(scene: Scene, room: Room, name: Exclude<CameraName, 'now'>, aspect: number): Shot {
+/** The camera for a room. `aspect` is width over height of the picture; `turn` picks another corner to look from. */
+export function shotOf(scene: Scene, room: Room, name: Exclude<CameraName, 'now'>, aspect: number, turn = 0): Shot {
   const y = elevation(scene, room.level),
     pts = worldPoints(room),
     b = boundsOf(pts),
@@ -221,8 +242,14 @@ export function shotOf(scene: Scene, room: Room, name: Exclude<CameraName, 'now'
       top = name === 'top',
       wide = top ? w : (w + d) * Math.SQRT1_2,
       tall = top ? d : (w + d) * Math.SQRT1_2 * 0.577 + room.height * 0.82
+    const s = [
+      [1, 1],
+      [-1, 1],
+      [-1, -1],
+      [1, -1],
+    ][turn % 4]
     return {
-      at: top ? [c[0], y + 30, c[1] + 0.001] : [c[0] + 20, y + room.height / 2 + 16.33, c[1] + 20],
+      at: top ? [c[0], y + 30, c[1] + 0.001] : [c[0] + 20 * s[0], y + room.height * 0.42 + 16.33, c[1] + 20 * s[1]],
       to: [c[0], y + (top ? 0 : room.height * 0.42), c[1]],
       fov: 30,
       height: Math.max(tall, wide / aspect) * 1.12,
@@ -239,7 +266,8 @@ export function shotOf(scene: Scene, room: Room, name: Exclude<CameraName, 'now'
     0.3 * dist(p, c) +
     // with the window in view but not behind the camera
     wins.reduce((n, w) => n + 0.25 * Math.min(3, dist(p, [w.at[0], w.at[2]])), 0)
-  const from = spots.reduce((best, p) => (score(p) > score(best) ? p : best))
+  const best = [...spots].sort((p, q) => score(q) - score(p)),
+    from = best[turn % best.length]
   if (name === 'front') {
     const s = big ? (big.rotation * Math.PI) / 180 : 0,
       dir: Point = [Math.sin(s), Math.cos(s)]
@@ -270,6 +298,43 @@ export function shotOf(scene: Scene, room: Room, name: Exclude<CameraName, 'now'
 const HEAVY = /bed|sofa|dining|chesterfield|loveseat|counter|cafeset|desk/
 const weigh = (kind: string) => (HEAVY.test(kind) ? 2 : 0) + (kind.includes('bed') ? 1 : 0)
 
+/** Everything for one picture of what a live view shows. */
+export function setupFor(
+  scene: Scene,
+  stage: Stage,
+  o: {
+    light: LightName
+    kelvin?: number
+    warmth?: number
+    brightness?: number
+    contrast?: Setup['contrast']
+    /** Metres from top to bottom, for a camera without perspective */
+    height?: number
+    /** Distance that is sharp, and how wide the lens is open */
+    focus?: number
+    fstop?: number
+    level?: number
+  },
+): Setup {
+  const camera = cameraOf(null, stage),
+    light = lightFor(scene, stage, o.light, o.kelvin, o.warmth),
+    eye = stage.camera.getWorldPosition(new THREE.Vector3()).toArray() as V3,
+    outside = !roomAt(scene, eye)
+  return {
+    camera: {
+      ...camera,
+      height: o.height,
+      near: o.height ? 0.1 : camera.near,
+      ...(o.focus && !o.height ? { focus: o.focus, fstop: o.fstop } : {}),
+    },
+    light,
+    // the pale floor around a room would otherwise make the camera darken the room
+    exposure: LIGHTS[o.light].exposure + (o.brightness ?? 0) + (outside ? 0.45 : 0),
+    contrast: o.contrast ?? (outside || light.sun ? 'strong' : 'soft'),
+    ...(outside ? { backdrop: { y: elevation(scene, o.level ?? 0) - 0.25, color: [0.78, 0.74, 0.7] as V3 } } : {}),
+  }
+}
+
 /** Points a three.js camera as a shot says, and gives what the render server needs. */
 export function cameraOf(shot: Shot | null, stage: Stage) {
   const cam = shot ? new THREE.PerspectiveCamera(shot.fov, 1, 0.05, 500) : stage.camera
@@ -279,4 +344,12 @@ export function cameraOf(shot: Shot | null, stage: Stage) {
   }
   cam.updateMatrixWorld()
   return { matrix: cam.matrixWorld.toArray(), fov: cam.fov, height: shot?.height, near: shot?.height ? 0.1 : 0.05 }
+}
+
+/** Where a live camera is, as a shot. */
+export function shotFrom(stage: Stage): Shot {
+  const at = stage.camera.position,
+    to = stage.camera.getWorldDirection(new THREE.Vector3()).multiplyScalar(4).add(at),
+    tidy = (v: THREE.Vector3) => v.toArray().map((n) => Math.round(n * 1000) / 1000) as V3
+  return { at: tidy(at), to: tidy(to), fov: stage.camera.fov }
 }

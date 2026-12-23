@@ -5,7 +5,7 @@ import SceneView, { type CameraView } from '../engine/SceneView'
 import { toGlb, type Stage } from '../engine/exportScene'
 import { rect } from '../engine/geometry'
 import { isCategory, KINDS, surface, type Kind, type Scene } from '../engine/scene'
-import { cameraOf, lightFor, shotOf, type CameraName, type LightName } from '../engine/shoot'
+import { cameraOf, setupFor, shotOf, type CameraName, type LightName } from '../engine/shoot'
 import { SHOWROOMS } from '../engine/showrooms'
 import { buildScene, FLOOR_SIZE, STARTERS, starterScene } from '../engine/starters'
 
@@ -29,8 +29,14 @@ const keep = (s: Stage | null) => {
     const room = window.design!.rooms[0],
       shot = camera === 'now' ? null : shotOf(window.design!, room, camera, aspect),
       stage = window.stage!,
-      cam = cameraOf(shot, stage)
-    return { camera: cam, light: lightFor(window.design!, stage, light) }
+      { exposure, contrast, light: lit, backdrop } = setupFor(window.design!, stage, { light })
+    return {
+      camera: cameraOf(shot, stage),
+      light: lit,
+      exposure,
+      look: contrast === 'strong' ? 'AgX - Medium High Contrast' : undefined,
+      backdrop,
+    }
   }
 }
 

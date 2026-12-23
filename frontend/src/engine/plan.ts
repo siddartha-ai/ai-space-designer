@@ -39,6 +39,7 @@ import {
   type Scene,
   type SceneObject,
   type Stairs,
+  type Surface,
 } from './scene'
 
 const round = (v: number) => Math.round(v * 1000) / 1000
@@ -401,7 +402,20 @@ export function stepWall(s: Scene, id: string, wall: number, by = 1): Scene {
     if (o.wall > wall) return { ...o, wall: o.wall + 2 }
     return o.offset <= half ? o : { ...o, wall: wall + 2, offset: round(o.offset - half) }
   })
-  return settle({ ...editRoom(s, id, { points }), openings }, [id])
+  // both halves and the new piece between them keep the finish of the wall
+  const own_walls = Object.fromEntries(
+    Object.entries(r.own_walls ?? {}).flatMap(([k, v]) =>
+      (+k < wall ? [+k] : +k > wall ? [+k + 2] : [wall, wall + 1, wall + 2]).map((i) => [i, v]),
+    ),
+  )
+  return settle({ ...editRoom(s, id, { points, own_walls }), openings }, [id])
+}
+/** Gives one wall a finish of its own, or takes it away again. */
+export function finishWall(s: Scene, id: string, wall: number, surface: Surface | null): Scene {
+  const own_walls = { ...roomOf(s, id)!.own_walls }
+  if (surface) own_walls[wall] = surface
+  else delete own_walls[wall]
+  return editRoom(s, id, { own_walls })
 }
 
 /* ---------- doors, windows, walls inside rooms, stairs ---------- */

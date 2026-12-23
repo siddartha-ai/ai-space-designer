@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type FormEvent } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
 import { Link, useParams, useSearchParams } from 'react-router'
 import { AppHeader } from '../components/AppHeader'
 import { Dialog } from '../components/Dialog'
@@ -6,7 +6,9 @@ import { Library } from '../components/Library'
 import { PlanEditor, type Tool } from '../components/PlanEditor'
 import { Properties } from '../components/Properties'
 import { Room3D } from '../components/Room3D'
+import type { Stage } from '../engine/exportScene'
 import type { CameraView, Edit3D } from '../engine/SceneView'
+import type { Shot } from '../engine/shoot'
 import { area, inside, problems, worldPoints } from '../engine/geometry'
 import * as plan from '../engine/plan'
 import { QUALITIES, useQuality, type Quality } from '../engine/quality'
@@ -27,6 +29,7 @@ import {
 import { api, ApiError, messageOf, type Design } from '../lib/api'
 import { useEditor } from '../stores/editor'
 
+const RenderPanel = lazy(() => import('../components/RenderPanel'))
 const VIEWS: [CameraView, string][] = [
   ['cutaway', 'Outside'],
   ['top', 'From above'],
@@ -216,7 +219,12 @@ function Editor() {
     [hint, setHint] = useState(''),
     [reset, setReset] = useState(0),
     [dialog, setDialog] = useState<'details' | 'version' | null>(null),
-    [toast, setToast] = useState('')
+    [toast, setToast] = useState(''),
+    [render, setRender] = useState<{ onScreen: { shot: Shot; view: CameraView } | null } | null>(null)
+  const stage = useRef<Stage | null>(null),
+    keepStage = useCallback((s: Stage | null) => {
+      stage.current = s
+    }, [])
   const rooms = scene.rooms.filter((r) => r.level === level),
     wrong = problems(scene)
   const all = whole && view !== 'inside' && scene.levels.length > 1
@@ -378,8 +386,11 @@ function Editor() {
             </button>
           ))}
         </div>
-        <button className="btn-main" onClick={() => setDialog('version')}>
+        <button className="btn-line" onClick={() => setDialog('version')}>
           Save a version
+        </button>
+        <button className="btn-main" disabled={!stand} onClick={() => void openRender()}>
+          Render
         </button>
       </header>
       <main className="grid flex-1 lg:min-h-0 lg:grid-cols-[272px_minmax(0,1fr)_320px]">
@@ -478,6 +489,7 @@ function Editor() {
                 onSelect={select}
                 edit={{ ...edit, drop: add }}
                 measuring={measuring}
+                onStage={keepStage}
                 label={`${project.name} in 3D. Drag to turn it.`}
               >
                 <p className="absolute inset-0 grid place-items-center text-ink">Loading the 3D view…</p>
@@ -521,6 +533,17 @@ function Editor() {
       >
         {toast && <p className="rounded-xl bg-ink px-5 py-3 text-white">{toast}</p>}
       </div>
+      {render && stand && (
+        <Suspense>
+          <RenderPanel
+            scene={scene}
+            projectId={project.id}
+            roomId={stand.id}
+            onScreen={render.onScreen}
+            onClose={() => setRender(null)}
+          />
+        </Suspense>
+      )}
       {dialog === 'version' && (
         <VersionDialog
           onClose={() => setDialog(null)}
@@ -640,6 +663,12 @@ function Editor() {
         )}
       </nav>
     )
+  }
+  async function openRender() {
+    const s = stage.current
+    if (!s) return setRender({ onScreen: null })
+    const { shotFrom } = await import('../engine/shoot')
+    setRender({ onScreen: { shot: shotFrom(s), view } })
   }
   function addRoom() {
     const [s, id] = plan.addRoomBeside(scene, level)
