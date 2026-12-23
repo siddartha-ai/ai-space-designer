@@ -1,0 +1,10 @@
+# For the website, which is built from the main folder
+*
+!frontend
+!backend/app/assistant
+!deploy/Caddyfile
+**/node_modules
+**/dist
+**/test-results
+**/playwright-report
+**/.env*

@@ -1,4 +1,5 @@
 import logging
+import time
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, Request
@@ -12,7 +13,9 @@ from app.core.config import get_settings
 from app.core.db import engine
 from app.services import renders as queue
 
-log = logging.getLogger("spaces")
+logging.basicConfig(format="%(asctime)s %(levelname)s %(name)s: %(message)s")
+log, access = logging.getLogger("spaces"), logging.getLogger("spaces.access")
+log.setLevel(logging.INFO)
 settings = get_settings()
 
 
@@ -28,8 +31,8 @@ app = FastAPI(
     lifespan=lifespan,
     title="AI Space Designer API",
     version="0.1.0",
-    docs_url="/api/docs",
-    openapi_url="/api/openapi.json",
+    docs_url="/api/docs" if settings.api_docs else None,
+    openapi_url="/api/openapi.json" if settings.api_docs else None,
     redoc_url=None,
 )
 
@@ -39,6 +42,21 @@ def problem(status: int, detail: str, **extra: object) -> JSONResponse:
 
 
 @app.middleware("http")
+async def watch(request: Request, call_next):
+    """One line in the log for each request, with the pattern of the address and not the address
+    itself, because links to shared projects are secret."""
+    began = time.monotonic()
+    response = await guard(request, call_next)
+    response.headers["X-Content-Type-Options"] = "nosniff"
+    response.headers["Cache-Control"] = "no-store"
+    if request.url.path != "/api/health":
+        took = (time.monotonic() - began) * 1000
+        route = getattr(request.scope.get("route"), "path", None)
+        path = f"/api{route}" if route else "(no such address)"
+        access.info("%s %s %s %.0f ms", request.method, path, response.status_code, took)
+    return response
+
+
 async def guard(request: Request, call_next):
     if request.method not in ("GET", "HEAD", "OPTIONS"):
         # Browsers always send Origin on these, so another site cannot use a person's cookie.
@@ -48,17 +66,15 @@ async def guard(request: Request, call_next):
         size = request.headers.get("content-length")
         path, most = request.url.path, settings.max_body_bytes
         if request.method == "PUT" and path.startswith("/api/renders/"):
-            most = settings.max_model_bytes
+            picture = path.endswith("/picture")
+            most = settings.max_render_bytes if picture else settings.max_model_bytes
         elif request.method == "POST" and path.endswith("/references"):
             most = settings.max_picture_bytes
         if request.headers.get("transfer-encoding") or (
             size and (not size.isdigit() or int(size) > most)
         ):
             return problem(413, "That is too large to save.")
-    response = await call_next(request)
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    response.headers["Cache-Control"] = "no-store"
-    return response
+    return await call_next(request)
 
 
 @app.exception_handler(RequestValidationError)

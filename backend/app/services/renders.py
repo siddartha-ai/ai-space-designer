@@ -19,7 +19,7 @@ import uuid
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
-from sqlalchemy import select, update
+from sqlalchemy import func, select, update
 
 from app.core.config import get_settings
 from app.core.db import SessionLocal
@@ -31,6 +31,7 @@ PROGRAM = Path(__file__).parents[2] / "render" / "picture.py"
 # samples for every point of the picture, and the noise at which a point is good enough
 QUALITY = {"preview": (32, 0.08), "high": (96, 0.03), "ultra": (384, 0.01)}
 LOOKS = {"soft": "AgX - Base Contrast", "strong": "AgX - Medium High Contrast"}
+ONE_AT_A_TIME = 7_340_001  # any number that nothing else here uses
 _wake = threading.Event()
 _stop = threading.Event()
 _thread: threading.Thread | None = None
@@ -107,6 +108,8 @@ def _set(render_id: uuid.UUID, **values) -> bool:
 def _take() -> Render | None:
     """The oldest waiting picture, reserved for this process."""
     with SessionLocal() as db:
+        # one picture at a time on the whole server, also with several processes
+        db.execute(select(func.pg_advisory_xact_lock(ONE_AT_A_TIME)))
         # a picture whose process went away is not coming back
         db.execute(
             update(Render)
@@ -116,12 +119,17 @@ def _take() -> Render | None:
             )
             .values(status="failed", message="The server stopped while it was rendering.")
         )
-        job = db.scalar(
-            select(Render)
-            .where(Render.status == "queued")
-            .order_by(Render.created_at)
-            .limit(1)
-            .with_for_update(skip_locked=True)
+        busy = db.scalar(select(Render.id).where(Render.status == "running").limit(1))
+        job = (
+            None
+            if busy
+            else db.scalar(
+                select(Render)
+                .where(Render.status == "queued")
+                .order_by(Render.created_at)
+                .limit(1)
+                .with_for_update(skip_locked=True)
+            )
         )
         if job:
             job.status, job.progress, job.touched_at = "running", 0, datetime.now(UTC)

@@ -7,7 +7,7 @@ const root = path.resolve(import.meta.dirname, '../..'),
   read = (f: string) => readFileSync(path.join(root, f), 'utf8')
 
 test('every finish has its picture, relief and shade files', () => {
-  const names = new Set([...read('src/engine/textures.ts').matchAll(/file: '(\w+)'/g)].map((m) => m[1]))
+  const names = new Set([...read('src/engine/paint.ts').matchAll(/file: '(\w+)'/g)].map((m) => m[1]))
   expect(names.size).toBeGreaterThan(20)
   for (const n of names)
     for (const part of ['map', 'normal'])

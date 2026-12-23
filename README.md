@@ -40,6 +40,10 @@ What is sent: the message, the last few messages, and a summary of the open desi
 
 Only "Forgot your password?" sends email. Put the details of your email service in `backend/.env` (`SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASSWORD`, `MAIL_FROM`) and start the app again. Without them the link appears in the window where the server runs.
 
+## Put it online
+
+One server with Docker is enough: [docs/DEPLOY.md](docs/DEPLOY.md) covers starting, updating, backups and restoring.
+
 ## Tests
 
 ```
@@ -53,6 +57,7 @@ This runs the server, website and browser tests. They use a separate database, `
 
 | Command | Does |
 |---|---|
+| `npm run test:deploy` | Tries the server setup from nothing, with a backup and a restore (needs Docker) |
 | `npm run gallery` | Takes the website's example pictures again (needs `npm run dev`) |
 | `node ../scripts/thumbs.mjs` in `frontend` | Takes the furniture photos again (needs `npm run dev`) |
 | `npm run build:static` in `frontend` | Builds a version to click through with no server; work stays in that browser |

@@ -1,0 +1,127 @@
+# The whole app on one server. See docs/DEPLOY.md.
+name: space-designer
+
+x-logs: &logs
+  driver: json-file
+  options: { max-size: 10m, max-file: "5" }
+x-closed: &closed
+  restart: unless-stopped
+  logging: *logs
+  security_opt: ["no-new-privileges:true"]
+  cap_drop: [ALL]
+
+x-api: &api
+  image: space-designer-${API_KIND:-api}
+  build:
+    context: ../backend
+    target: ${API_KIND:-api}
+  environment: &settings
+    DATABASE_URL: postgresql+psycopg://spaces:${POSTGRES_PASSWORD:?Fill in POSTGRES_PASSWORD in deploy/.env}@db:5432/spaces
+    ALLOWED_ORIGINS: ${SITE_URL:?Fill in SITE_URL in deploy/.env}
+    API_DOCS: "false"
+    # only Caddy can reach the API, so its word on who is calling can be trusted
+    FORWARDED_ALLOW_IPS: "*"
+    WEB_CONCURRENCY: ${API_PROCESSES:-2}
+    RENDER_DIR: /renders
+    HOME: /tmp
+    ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+    ASSISTANT_PER_DAY: ${ASSISTANT_PER_DAY:-200}
+    ASSISTANT_PER_DAY_ALL: ${ASSISTANT_PER_DAY_ALL:-2000}
+    MOST_SIGN_UPS: ${MOST_SIGN_UPS:-20}
+    SMTP_HOST: ${SMTP_HOST:-}
+    SMTP_PORT: ${SMTP_PORT:-587}
+    SMTP_USER: ${SMTP_USER:-}
+    SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+    MAIL_FROM: ${MAIL_FROM:-}
+
+services:
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    logging: *logs
+    environment:
+      POSTGRES_USER: spaces
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Fill in POSTGRES_PASSWORD in deploy/.env}
+      POSTGRES_DB: spaces
+    volumes: ["db:/var/lib/postgresql/data"]
+    networks: [inside]
+    shm_size: 256m
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U spaces -h 127.0.0.1"]
+      interval: 5s
+      timeout: 3s
+      retries: 30
+
+  # brings the database up to date, then stops
+  migrate:
+    <<: [*api, *closed]
+    restart: "no"
+    command: ["python", "-m", "alembic", "upgrade", "head"]
+    networks: [inside]
+    depends_on:
+      db: { condition: service_healthy }
+
+  api:
+    <<: [*api, *closed]
+    read_only: true
+    tmpfs: ["/tmp"]
+    volumes: ["renders:/renders"]
+    networks: [inside, outside] # outside: the AI and email
+    stop_grace_period: 20s
+    depends_on:
+      db: { condition: service_healthy }
+      migrate: { condition: service_completed_successfully }
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request as u; u.urlopen('http://127.0.0.1:8000/api/health', timeout=4)"]
+      interval: 15s
+      timeout: 5s
+      retries: 4
+      start_period: 40s
+      start_interval: 1s
+
+  web:
+    <<: *closed
+    image: space-designer-web
+    build:
+      context: ..
+      dockerfile: frontend/Dockerfile
+    cap_add: [NET_BIND_SERVICE]
+    read_only: true
+    environment:
+      SITE_URL: ${SITE_URL:?Fill in SITE_URL in deploy/.env}
+    ports:
+      - "${HTTP_PORT:-80}:${HTTP_PORT:-80}"
+      - "${HTTPS_PORT:-443}:443"
+    volumes: ["certificates:/data", "caddy:/config"]
+    networks: [inside, outside]
+    depends_on:
+      api: { condition: service_healthy }
+
+  # a copy of the database every night, in deploy/backups
+  backup:
+    <<: *closed
+    image: postgres:16-alpine
+    init: true
+    cap_add: [DAC_OVERRIDE] # the backups folder can belong to anybody
+    environment:
+      PGHOST: db
+      PGUSER: spaces
+      PGPASSWORD: ${POSTGRES_PASSWORD}
+      PGDATABASE: spaces
+      BACKUP_DAYS: ${BACKUP_DAYS:-14}
+    volumes: ["${BACKUP_DIR:-./backups}:/backups", "./backup.sh:/backup.sh:ro"]
+    entrypoint: ["sh", "/backup.sh"]
+    command: ["every-night"]
+    networks: [inside]
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+
+networks:
+  inside: { internal: true }
+  outside:
+
+volumes:
+  db:
+  renders:
+  certificates:
+  caddy:

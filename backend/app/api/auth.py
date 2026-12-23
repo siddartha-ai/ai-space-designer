@@ -8,7 +8,11 @@ from sqlalchemy.exc import IntegrityError
 from app.api.deps import COOKIE, CurrentUser, Db
 from app.core.config import get_settings
 from app.core.security import (
+    HOUR,
+    RateLimiter,
+    came_from,
     hash_password,
+    login_from_limiter,
     login_limiter,
     new_token,
     reset_limiter,
@@ -28,6 +32,7 @@ from app.schemas.api import (
     UserOut,
 )
 from app.services import mail
+from app.services.tidy import tidy
 
 router = APIRouter(prefix="/auth", tags=["auth"])
 Token = Annotated[str | None, Cookie(alias=COOKIE)]
@@ -37,7 +42,7 @@ RESET_LIFE = timedelta(hours=1)
 def _open_session(db: Db, user: User, response: Response) -> None:
     settings, now, token = get_settings(), datetime.now(UTC), new_token()
     life = timedelta(days=settings.session_days)
-    db.execute(delete(LoginSession).where(LoginSession.expires_at < now))
+    tidy(db)
     db.add(LoginSession(token_hash=token_hash(token), user_id=user.id, expires_at=now + life))
     db.commit()
     response.set_cookie(
@@ -45,14 +50,17 @@ def _open_session(db: Db, user: User, response: Response) -> None:
         token,
         max_age=int(life.total_seconds()),
         httponly=True,
-        secure=settings.cookie_secure,
+        secure=settings.secure,
         samesite="lax",
         path="/api",
     )
 
 
 @router.post("/register", status_code=201)
-def register(body: RegisterIn, db: Db, response: Response) -> UserOut:
+def register(body: RegisterIn, request: Request, db: Db, response: Response) -> UserOut:
+    limiter = RateLimiter("sign up", get_settings().most_sign_ups, HOUR)
+    if not limiter.take(db, came_from(request)):
+        raise HTTPException(429, "Many accounts were made from here. Wait an hour and try again.")
     user = User(
         email=body.email.lower(), name=body.name, password_hash=hash_password(body.password)
     )
@@ -69,14 +77,14 @@ def register(body: RegisterIn, db: Db, response: Response) -> UserOut:
 @router.post("/login")
 def login(body: LoginIn, request: Request, db: Db, response: Response) -> UserOut:
     email = body.email.lower()
-    key = f"{request.client.host if request.client else '-'}|{email}"
-    if login_limiter.blocked(key):
+    place = came_from(request)
+    key = f"{place}|{email}"
+    if not login_from_limiter.take(db, place) or not login_limiter.take(db, key):
         raise HTTPException(429, "Too many tries. Wait five minutes and try again.")
     user = db.scalar(select(User).where(User.email == email))
     if not verify_password(body.password, user.password_hash if user else None) or not user:
-        login_limiter.hit(key)
         raise HTTPException(401, "That email and password do not match.")
-    login_limiter.clear(key)
+    login_limiter.clear(db, key)
     _open_session(db, user, response)
     return UserOut.model_validate(user)
 
@@ -101,20 +109,19 @@ def change_name(body: ProfileIn, user: CurrentUser, db: Db) -> UserOut:
     return UserOut.model_validate(user)
 
 
-def _check_password(user: User, password: str) -> None:
+def _check_password(db: Db, user: User, password: str) -> None:
     key = f"own|{user.id}"
-    if login_limiter.blocked(key):
+    if not login_limiter.take(db, key):
         raise HTTPException(429, "Too many tries. Wait five minutes and try again.")
     if not verify_password(password, user.password_hash):
-        login_limiter.hit(key)
         raise HTTPException(403, "That is not your password.")
-    login_limiter.clear(key)
+    login_limiter.clear(db, key)
 
 
 @router.post("/password", status_code=204)
 def change_password(body: PasswordIn, user: CurrentUser, db: Db, token: Token = None) -> None:
     """Sets a new password and logs out every other device."""
-    _check_password(user, body.current)
+    _check_password(db, user, body.current)
     user.password_hash = hash_password(body.password)
     db.execute(
         delete(LoginSession).where(
@@ -128,7 +135,7 @@ def change_password(body: PasswordIn, user: CurrentUser, db: Db, token: Token = 
 @router.post("/close", status_code=204)
 def close_account(body: CloseIn, user: CurrentUser, db: Db, response: Response) -> None:
     """Removes the account with everything in it. This cannot be undone."""
-    _check_password(user, body.password)
+    _check_password(db, user, body.password)
     db.execute(delete(User).where(User.id == user.id))
     db.commit()
     response.delete_cookie(COOKIE, path="/api")
@@ -140,13 +147,10 @@ def forgot(body: ForgotIn, request: Request, db: Db, later: BackgroundTasks) -> 
 
     The answer is the same whether or not there is an account."""
     email = body.email.lower()
-    keys = [f"mail|{email}", f"from|{request.client.host if request.client else '-'}"]
-    if any(reset_limiter.blocked(k) for k in keys):
+    keys = [f"mail|{email}", f"from|{came_from(request)}"]
+    if not all(reset_limiter.take(db, k) for k in keys):
         raise HTTPException(429, "Too many tries. Wait an hour and try again.")
-    for k in keys:
-        reset_limiter.hit(k)
     user, now, token = db.scalar(select(User).where(User.email == email)), datetime.now(UTC), ""
-    db.execute(delete(PasswordReset).where(PasswordReset.expires_at < now))
     if user:
         token = new_token()
         db.execute(delete(PasswordReset).where(PasswordReset.user_id == user.id))

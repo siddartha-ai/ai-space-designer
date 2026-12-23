@@ -52,7 +52,8 @@ import {
 } from './scene'
 import { givesLight, isOn } from './lamps'
 import { Walker, type Walk } from './Walker'
-import { finish, onArrival, type FinishOf } from './textures'
+import type { FinishOf } from './paint'
+import { finish, onArrival } from './textures'
 import {
   COVE,
   coveGeometry,

@@ -6,7 +6,8 @@ import { glow } from './lamps'
 import { KINDS, type Kind, type MaterialKey, type SceneObject } from './scene'
 import { print } from './print'
 import { rng } from './surfaces'
-import { finish, picture, type Matter } from './textures'
+import type { Matter } from './paint'
+import { finish, picture } from './textures'
 
 const plains = new Map<string, THREE.MeshStandardMaterial>()
 /** A smooth material in one colour */
