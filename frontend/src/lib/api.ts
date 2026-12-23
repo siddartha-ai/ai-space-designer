@@ -1,4 +1,6 @@
 import type { Category, Scene } from '../engine/scene'
+import { demoApi } from './demo'
+import { STATIC } from './env'
 
 export interface User {
   id: string
@@ -82,7 +84,7 @@ const query = (o: Record<string, string | number | undefined>) =>
       .map(([k, v]) => [k, String(v)]),
   )
 
-export const api = {
+const server = {
   me: () => call<User>('GET', '/auth/me'),
   register: (b: { name: string; email: string; password: string }) => call<User>('POST', '/auth/register', b),
   login: (b: { email: string; password: string }) => call<User>('POST', '/auth/login', b),
@@ -94,11 +96,15 @@ export const api = {
   project: (id: string, signal?: AbortSignal) =>
     call<Project>('GET', `/projects/${encodeURIComponent(id)}`, undefined, signal),
   createProject: (b: { name: string; category: Category; scene: Scene }) => call<Project>('POST', '/projects', b),
-  updateProject: (id: string, b: { name?: string; scene?: Scene }) => call<Project>('PATCH', `/projects/${id}`, b),
+  updateProject: (id: string, b: { name?: string; category?: Category; scene?: Scene }) =>
+    call<Project>('PATCH', `/projects/${id}`, b),
   deleteProject: (id: string) => call<void>('DELETE', `/projects/${id}`),
   restoreProject: (id: string) => call<Project>('POST', `/projects/${id}/restore`),
   designs: (p: { q?: string; limit?: number; offset?: number }, signal?: AbortSignal) =>
     call<Page<Design>>('GET', '/designs' + query(p), undefined, signal),
   saveDesign: (projectId: string, name: string) => call<Design>('POST', `/projects/${projectId}/designs`, { name }),
+  design: (id: string, signal?: AbortSignal) =>
+    call<Design>('GET', `/designs/${encodeURIComponent(id)}`, undefined, signal),
   deleteDesign: (id: string) => call<void>('DELETE', `/designs/${id}`),
 }
+export const api: typeof server = STATIC ? demoApi((status, message) => new ApiError(status, message)) : server

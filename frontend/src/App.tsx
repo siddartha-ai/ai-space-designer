@@ -7,6 +7,7 @@ import Landing from './pages/Landing'
 import { useAuth } from './stores/auth'
 
 const Dashboard = lazy(() => import('./pages/Dashboard'))
+const NewProject = lazy(() => import('./pages/NewProject'))
 const ProjectPage = lazy(() => import('./pages/ProjectPage'))
 const RenderPage = import.meta.env.DEV ? lazy(() => import('./pages/RenderPage')) : null
 const Router = STATIC ? MemoryRouter : BrowserRouter
@@ -62,6 +63,14 @@ export default function App() {
               element={
                 <Private>
                   <Dashboard />
+                </Private>
+              }
+            />
+            <Route
+              path="/app/new"
+              element={
+                <Private>
+                  <NewProject />
                 </Private>
               }
             />

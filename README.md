@@ -32,7 +32,7 @@ This runs the server, website and browser tests. They use a separate database, `
 | Command | Does |
 |---|---|
 | `npm run gallery` | Takes the website's example pictures again (needs `npm run dev`) |
-| `npm run build:static` in `frontend` | Builds the website alone, with no accounts |
+| `npm run build:static` in `frontend` | Builds a version to click through with no server; work stays in that browser |
 | `.venv/bin/alembic revision --autogenerate -m "..."` in `backend` | Records a database change |
 
 ## Problems
