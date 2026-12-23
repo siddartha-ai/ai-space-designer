@@ -1,0 +1,89 @@
+# Architecture
+
+AI Space Designer lets people design rooms, homes, cafes, hotels, restaurants, offices and whole buildings in 3D. The design is always an editable 3D scene. Generated pictures, when they arrive, are only views of that scene.
+
+## Overview
+
+```
+Browser                                     Server
+React + Zustand ── /api (JSON, cookie) ──►  FastAPI ──► PostgreSQL
+  ├ 3D view (React Three Fiber)               ├ auth, projects, designs
+  ├ 2D plan (SVG)                             ├ AI service (phase 5) ──► AI provider
+  └ both draw the same scene document         └ file storage (phase 6)
+```
+
+The browser never talks to an AI provider or the database directly. Keys stay on the server.
+
+## The scene document
+
+One JSON document describes a design. The 3D view, plan, quantities, exports and AI commands all read it, so they cannot disagree. It is defined in `backend/app/schemas/scene.py` and mirrored in `frontend/src/engine/scene.ts`.
+
+- `rooms[]`: id, name, level, position, size, and floor, wall and ceiling finishes
+- `objects[]`: id, kind, room, position in the room, rotation, colour
+- `lighting`: day or evening
+- Lengths are always metres and angles degrees. `units` only affects what people see.
+- `version` allows old designs to be upgraded when the format changes.
+
+Planned additions: walls as their own items with `openings[]` that cut real holes (07, 08, 11), object scale and locks (10), per-surface material settings (14), light items (16).
+
+**Why one JSONB column and not a table per object?** A scene is loaded and saved whole, and undo, versions and AI previews all need whole copies. Pydantic checks every scene strictly before it is stored. Anything we search by (name, category, dates, owner) is a real column.
+
+## Database
+
+| Table | Holds |
+|---|---|
+| `users` | email (unique, lower case), name, Argon2 password hash |
+| `sessions` | SHA-256 of the login token, user, expiry |
+| `projects` | owner, name, category, scene, dates, `deleted_at` |
+| `designs` | a named copy of a project's scene |
+
+Later: `project_members` and `share_links` (33), `reference_images` (21), `ai_edits` (19, 32), `prices` (28, 29). Alembic manages every change.
+
+## API
+
+All under `/api`; live guide at `/api/docs`.
+
+| Path | Methods |
+|---|---|
+| `/health` | GET |
+| `/auth/register`, `/auth/login`, `/auth/logout`, `/auth/me` | POST, POST, POST, GET |
+| `/projects` | GET (search, category, sort, pages), POST |
+| `/projects/{id}` | GET, PATCH, DELETE |
+| `/projects/{id}/restore`, `/projects/{id}/designs` | POST |
+| `/designs`, `/designs/{id}` | GET, DELETE |
+
+Errors are always `{"detail": "...", "fields": {...}}` with a message fit to show.
+
+## Materials and assets
+
+Finishes are drawn in code (`engine/surfaces.ts`) at real scale, so a 60 cm tile covers 60 cm. Furniture is built in code (`engine/furniture.ts`) at real size. Both are our own work, with no licence to track. Phase 4 adds PBR maps and GLB models behind the same keys, with sources recorded.
+
+## AI (phases 5 and 6)
+
+1. The browser sends the request, the scene id and the selected object.
+2. The server gives the AI a short scene summary and a fixed list of commands, such as `set_material` or `add_object`.
+3. The answer must match strict Pydantic schemas. Unknown commands, ids or materials are rejected. Nothing the AI writes is run as code or sent to the database.
+4. Valid commands come back as a proposal. Destructive ones need a yes. Accepted ones go through the same edit path as manual changes, so undo works.
+
+Text in a request or a picture is treated as data and cannot widen the list of commands.
+
+Reference pictures: check type and size, re-encode, store privately, analyse into structured JSON with confidence for each finding, propose changes fitted to the real room, then apply what is approved.
+
+## Security
+
+- Argon2 passwords; random session tokens in `HttpOnly`, `SameSite=Lax` cookies, stored only as hashes, so logging out ends them.
+- Requests that change data are refused when they come from another site's `Origin`.
+- Every project query includes the owner. Someone else's project answers 404.
+- Strict input schemas with size limits; database access only through SQLAlchemy.
+- Login attempts are limited per address and email. The counter is in memory, so running several server processes needs a shared store (phase 10).
+
+## Main decisions
+
+- **Cookies rather than tokens in browser storage:** scripts on the page cannot read them.
+- **React Three Fiber drawing on demand:** a still room uses almost no power.
+- **3D code loads separately,** so forms and lists open without it.
+- **Deleting hides a project** so it can be undone. Permanent removal comes with account tools in phase 9.
+
+## Phases
+
+The order follows the 40-prompt plan; see `PROJECT_STATUS.md` for progress.
