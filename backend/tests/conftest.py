@@ -46,22 +46,42 @@ def make_user():
     return make
 
 
-@pytest.fixture
-def scene():
+def base(version, room, **extra):
     surface = {"material": "wood", "color": "#bb8a58", "tile_cm": 0}
+    finishes = {"floor": surface, "walls": surface, "ceiling": surface}
     return {
-        "version": 1,
+        "version": version,
         "units": "m",
-        "rooms": [
-            {
-                "id": "r1",
-                "name": "Main",
-                "size": {"length": 5, "width": 4, "height": 2.8},
-                "floor": surface,
-                "walls": surface,
-                "ceiling": surface,
-            }
-        ],
+        "rooms": [{"id": "r1", "name": "Main", **finishes, **room}],
         "objects": [{"id": "o1", "kind": "sofa", "room_id": "r1", "x": 0, "z": 1}],
         "lighting": {"preset": "day"},
+        **extra,
     }
+
+
+@pytest.fixture
+def scene():
+    return base(
+        2,
+        {"points": [[-2.5, -2], [2.5, -2], [2.5, 2], [-2.5, 2]], "height": 2.8},
+        levels=[{"name": "Ground floor"}],
+        partitions=[{"id": "p1", "room_id": "r1", "a": [0, -2], "b": [0, 0]}],
+        openings=[
+            {
+                "id": "d1",
+                "kind": "door",
+                "host": "r1",
+                "wall": 1,
+                "offset": 1,
+                "width": 0.9,
+                "height": 2.1,
+            },
+            {"id": "d2", "kind": "opening", "host": "p1", "offset": 1, "width": 1, "height": 2.1},
+        ],
+        stairs=[{"id": "s1", "room_id": "r1", "x": -1, "z": 0}],
+    )
+
+
+@pytest.fixture
+def old_scene():
+    return base(1, {"level": 0, "size": {"length": 5, "width": 4, "height": 2.8}})

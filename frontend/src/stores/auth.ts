@@ -1,6 +1,5 @@
 import { create } from 'zustand'
 import { api, ApiError, setLoggedOutHandler, type User } from '../lib/api'
-import { STATIC } from '../lib/env'
 
 interface Auth {
   user: User | null
@@ -14,7 +13,6 @@ export const useAuth = create<Auth>((set) => ({
   user: null,
   status: 'loading',
   check: async () => {
-    if (STATIC) return set({ status: 'ready' })
     set({ status: 'loading' })
     try {
       set({ user: await api.me(), status: 'ready' })
