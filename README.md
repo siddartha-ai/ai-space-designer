@@ -1,0 +1,41 @@
+# AI Space Designer
+
+Design rooms, homes, cafes and hotels in 3D at real size.
+
+React, TypeScript, Vite, Tailwind and React Three Fiber in `frontend/`. FastAPI, SQLAlchemy and PostgreSQL in `backend/`.
+What works today: [PROJECT_STATUS.md](PROJECT_STATUS.md). How it is built: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
+
+## Run it on your computer
+
+Install [Node.js 22+](https://nodejs.org), [Python 3.11+](https://www.python.org/downloads/) and [Docker Desktop](https://www.docker.com/products/docker-desktop/) (start it once). Then, in this folder:
+
+```
+npm run setup
+npm run dev
+```
+
+Open http://localhost:5173. Stop with Ctrl+C. After the first time, start Docker Desktop and run `npm run dev`; the database starts with Docker, or with `docker compose up -d db`.
+
+Already have PostgreSQL? Put its address in `backend/.env` as `DATABASE_URL` before `npm run setup`, and Docker is not needed.
+
+## Tests
+
+```
+cd frontend && npx playwright install chromium   # once
+npm run test                                      # from the main folder
+```
+
+This runs the server, website and browser tests. They use a separate database, `spaces_test` (made for you by Docker, or set `TEST_DATABASE_URL`), and **clear it** each time.
+
+## Useful commands
+
+| Command | Does |
+|---|---|
+| `npm run gallery` | Takes the website's example pictures again (needs `npm run dev`) |
+| `npm run build:static` in `frontend` | Builds the website alone, with no accounts |
+| `.venv/bin/alembic revision --autogenerate -m "..."` in `backend` | Records a database change |
+
+## Problems
+
+- **Port already in use:** close the other program using 5173, 8000 or 5432.
+- **"The server cannot be reached":** check that Docker Desktop is running, then `docker compose up -d db`.
