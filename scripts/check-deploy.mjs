@@ -3,7 +3,13 @@
 // It has a name, a port, passwords and folders of its own, so an app that is already running is safe.
 import { spawnSync } from "node:child_process";
 import { randomBytes } from "node:crypto";
-import { mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import {
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { frontend, root, run } from "./lib.mjs";
@@ -16,6 +22,8 @@ const deploy = path.join(root, "deploy"),
     COMPOSE_PROJECT_NAME: "space-designer-check",
     COMPOSE_ENV_FILES: settings,
   };
+// its files will belong to root, and can still be removed from a folder of our own
+mkdirSync(path.join(temp, "backups"));
 writeFileSync(
   settings,
   `SITE_URL=${site}

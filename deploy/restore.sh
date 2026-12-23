@@ -5,12 +5,15 @@ set -eu
 cd "$(dirname "$0")"
 file=${1:?Which backup? For example: sh restore.sh backups/spaces-20261223-030000.dump}
 [ -f "$file" ] || { echo "There is no file $file" >&2; exit 1; }
+file=$(cd "$(dirname "$file")" && pwd)/$(basename "$file")
 sql() { docker compose exec -T db psql -qtA -v ON_ERROR_STOP=1 -U spaces -d "$1" -c "$2"; }
 
 docker compose up -d --wait db
 sql postgres "DROP DATABASE IF EXISTS spaces_new WITH (FORCE)"
 sql postgres "CREATE DATABASE spaces_new"
-docker compose exec -T db pg_restore -U spaces -d spaces_new --no-owner --exit-on-error --single-transaction <"$file"
+# the container reads the file, because backups belong to root and whoever runs this may not
+docker compose run --rm --no-deps -v "$file:/restore.dump:ro" --entrypoint pg_restore backup \
+  -d spaces_new --no-owner --exit-on-error --single-transaction /restore.dump
 echo "The backup was read: $(sql spaces_new 'SELECT count(*) FROM projects') projects."
 
 docker compose stop api backup

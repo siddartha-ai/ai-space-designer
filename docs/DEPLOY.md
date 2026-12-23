@@ -51,7 +51,7 @@ A service such as UptimeRobot can watch `/api/health`. It answers 503 when the d
 
 ## Backups
 
-One is made every night at 03:00 UTC in `deploy/backups` and kept for 14 days (`BACKUP_DIR`, `BACKUP_DAYS`). Each is read once after it is written, to be sure that it can be. **Copy that folder to another place as well**: a backup on the same disk is lost with it.
+One is made every night at 03:00 UTC in `deploy/backups` and kept for 14 days (`BACKUP_DIR`, `BACKUP_DAYS`). Each is read once after it is written, to be sure that it can be. **Copy that folder to another place as well**: a backup on the same disk is lost with it. The files belong to root, because they hold everything, so copy them with `sudo`.
 
 | To do this | Run this in `deploy` |
 |---|---|
