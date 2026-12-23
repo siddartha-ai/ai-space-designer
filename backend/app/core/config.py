@@ -12,6 +12,7 @@ class Settings(BaseSettings):
     session_days: int = 14
     max_body_bytes: int = 5_000_000
     max_model_bytes: int = 80_000_000
+    max_picture_bytes: int = 15_000_000
     # Python with the bpy package (Blender), for photo-real pictures. Empty: this server makes none.
     render_python: str = ""
     render_dir: str = ""

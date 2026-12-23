@@ -9,7 +9,7 @@ Browser                                     Server
 React + Zustand ── /api (JSON, cookie) ──►  FastAPI ──► PostgreSQL
   ├ 3D view (React Three Fiber)               ├ auth, projects, designs
   ├ 2D plan (SVG)                             ├ AI service (phase 5) ──► AI provider
-  └ both draw the same scene document         └ file storage (phase 6)
+  └ both draw the same scene document         └ pictures (in the database)
 ```
 
 The browser never talks to an AI provider or the database directly. Keys stay on the server.
@@ -69,6 +69,9 @@ All under `/api`; live guide at `/api/docs`.
 | `/renders/{id}/model`, `/renders/{id}/picture`, `/renders/{id}/cancel` | PUT; GET and PUT; POST |
 | `/assistant` | GET: whether the AI is set up |
 | `/projects/{id}/assistant` | POST: a request in words, answered with commands |
+| `/assistant/plan` | POST: a whole design from a description |
+| `/projects/{id}/references` | GET, POST (the picture is the body) |
+| `/references/{id}`, `/references/{id}/picture`, `/references/{id}/reading` | DELETE; GET; POST: read it |
 | `/designs` | GET |
 | `/designs/{id}` | GET, DELETE |
 
@@ -90,7 +93,9 @@ Without a key, or when the AI cannot be reached, `engine/reader.ts` reads simple
 
 Text in a request or a picture is treated as data and cannot widen the list of commands.
 
-Reference pictures: check type and size, re-encode, store privately, analyse into structured JSON with confidence for each finding, propose changes fitted to the real room, then apply what is approved.
+Reference pictures: `services/pictures.py` decodes the file (JPEG, PNG or WebP, whatever its name says), limits its size, and draws it again without metadata; only that copy is stored. `look.md` asks the AI for a `Reading`: finishes and furniture from our catalogue, each with `sure`, `likely` or `guess`. `engine/reading.ts` checks it again and turns the chosen parts into the same commands as the chat, then `engine/arrange.ts` places the furniture for the size, doors and windows of the real room. The editor shows the result as a change in progress, which is saved only when it is kept.
+
+Whole designs: `design.md` asks for a `Plan` (size, rooms, finishes, windows, furniture as a wish list, and what was assumed). The AI gives no coordinates; `engine/brief.ts` builds the rooms and `engine/arrange.ts` places everything, so nothing can overlap or block a door. Without a key `readBrief` makes the plan from known words, and `readColours` reads a picture's colours only.
 
 ## Security
 
