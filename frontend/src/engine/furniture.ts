@@ -1,7 +1,8 @@
 // Every piece of furniture, at real size. The front faces +z and the origin is on the floor in the middle.
 import * as THREE from 'three'
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js'
-import { addModel, type ModelName, type Placed, type ProductName } from './models'
+import { addModel, type ModelName, type Placed, type ProductName, type Sheen } from './models'
+import { glow } from './lamps'
 import { KINDS, type Kind, type MaterialKey, type SceneObject } from './scene'
 import { print } from './print'
 import { rng } from './surfaces'
@@ -9,16 +10,16 @@ import { finish, picture, type Matter } from './textures'
 
 const plains = new Map<string, THREE.MeshStandardMaterial>()
 /** A smooth material in one colour */
-function plain(color: string, rough = 0.6, metal = 0, glow = 0) {
-  const key = [color, rough, metal, glow].join()
+function plain(color: string, rough = 0.6, metal = 0, shine = 0, light = '#ffd9a0') {
+  const key = [color, rough, metal, shine, light].join()
   let m = plains.get(key)
   if (!m) {
     m = new THREE.MeshStandardMaterial({
       color,
       roughness: rough,
       metalness: metal,
-      emissive: glow ? '#ffd9a0' : '#000000',
-      emissiveIntensity: glow,
+      emissive: shine ? light : '#000000',
+      emissiveIntensity: shine,
     })
     m.userData.shared = true
     plains.set(key, m)
@@ -35,8 +36,8 @@ const stuff = (material: MaterialKey | Matter, color: string): Stuff => {
   return { m: f.material, w: f.w, h: f.h }
 }
 const wood = (c: string) => stuff('grain', c)
-const solid = (color: string, rough?: number, metal?: number, glow?: number): Stuff => ({
-  m: plain(color, rough, metal, glow),
+const solid = (color: string, rough?: number, metal?: number, shine?: number, light?: string): Stuff => ({
+  m: plain(color, rough, metal, shine, light),
   w: 1,
   h: 1,
 })
@@ -67,7 +68,7 @@ function cover(g: THREE.BufferGeometry, w: number, d: number) {
   const { position: p, uv } = g.attributes
   for (let i = 0; i < p.count; i++) uv.setXY(i, p.getX(i) / w + 0.5, 0.5 - p.getZ(i) / d)
 }
-function maker(grp: THREE.Group) {
+function maker(grp: THREE.Group, sheen: Sheen = {}, lit?: string) {
   let count = 0
   const put = (g: THREE.BufferGeometry, s: Stuff, x: number, y: number, z: number) => {
     const o = new THREE.Mesh(g, s.m)
@@ -111,7 +112,16 @@ function maker(grp: THREE.Group) {
     },
     ball: (r: number, x: number, y: number, z: number, s: Stuff) =>
       put(new THREE.SphereGeometry(r, 24, 16), s, x, y, z),
-    model: (name: ModelName | ProductName, at?: Placed) => addModel(grp, name, at),
+    model: (name: ModelName | ProductName, at: Placed = {}) =>
+      addModel(grp, name, 'color' in at ? { ...at, sheen } : at),
+    /** The finish of the part that takes another colour, as dull or shiny as chosen */
+    main: (material: MaterialKey | Matter, color: string): Stuff => {
+      const f = finish({ material, color, tile_cm: 0, ...sheen })
+      return { m: f.material, w: f.w, h: f.h }
+    },
+    paint: (color: string, metal = 0): Stuff => solid(color, sheen.rough ?? 0.45, metal),
+    /** The face of a lamp that light comes out of */
+    lens: (): Stuff => solid('#f3efe8', 0.35, 0, lit ? 3 : 0, lit),
     put,
   }
 }
@@ -140,8 +150,8 @@ const BUILD: Partial<Record<Kind, (b: Maker, c?: string) => unknown>> = {
   },
   counter: (b, c = KINDS.counter.color) => {
     b.box(2.86, 0.08, 0.52, 0, 0, 0, black())
-    b.box(2.9, 0.9, 0.56, 0, 0.08, 0, wood(c))
-    for (let i = 0; i < 36; i++) b.box(0.042, 0.88, 0.028, -1.4 + i * 0.08, 0.09, 0.292, wood(c), 0.006)
+    b.box(2.9, 0.9, 0.56, 0, 0.08, 0, b.main('grain', c))
+    for (let i = 0; i < 36; i++) b.box(0.042, 0.88, 0.028, -1.4 + i * 0.08, 0.09, 0.292, b.main('grain', c), 0.006)
     b.box(3, 0.04, 0.75, 0, 0.98, 0, stuff('marble', '#f1efec'), 0.006)
     // coffee machine
     b.box(0.68, 0.05, 0.46, -0.85, 1.03, -0.03, black(), 0.012)
@@ -226,7 +236,7 @@ const BUILD: Partial<Record<Kind, (b: Maker, c?: string) => unknown>> = {
     const o = b.box(3, 0.018, 2.2, 0, 0, 0, { m: picture('georug', 1, 0.8), w: 3, h: 2.2 }, 0.006)
     cover(o.geometry, 3, 2.2)
   },
-  plainrug: (b, c = KINDS.plainrug.color) => b.box(1.2, 0.018, 0.7, 0, 0, 0, stuff('carpet', c), 0.008),
+  plainrug: (b, c = KINDS.plainrug.color) => b.box(1.2, 0.018, 0.7, 0, 0, 0, b.main('carpet', c), 0.008),
   shelfset: (b) => {
     b.model('floatshelf')
     b.model('cactus', { x: 0.38, y: 0.025, z: 0.12, scale: 1.15 })
@@ -272,6 +282,45 @@ const BUILD: Partial<Record<Kind, (b: Maker, c?: string) => unknown>> = {
     b.model('whitepot')
     b.model('small-plant', { y: 0.36, scale: 2.1 })
   },
+  downspot: (b, c = KINDS.downspot.color) => {
+    b.cyl(0.045, 0.043, 0.01, 0, -0.01, 0, b.paint(c))
+    b.cyl(0.03, 0.03, 0.003, 0, -0.012, 0, b.lens())
+  },
+  flushlight: (b, c = KINDS.flushlight.color) => {
+    b.cyl(0.19, 0.19, 0.03, 0, -0.03, 0, b.paint(c))
+    const dome = b.put(
+      new THREE.SphereGeometry(0.205, 48, 16, 0, Math.PI * 2, Math.PI / 2, Math.PI / 2),
+      b.lens(),
+      0,
+      -0.03,
+      0,
+    )
+    dome.scale.y = 0.34
+    dome.castShadow = false
+  },
+  panellight: (b, c = KINDS.panellight.color) => {
+    b.box(0.6, 0.014, 0.6, 0, -0.014, 0, b.paint(c), 0.002)
+    b.box(0.56, 0.004, 0.56, 0, -0.018, 0, b.lens(), 0.001)
+  },
+  tracklight: (b, c = KINDS.tracklight.color) => {
+    b.box(1.3, 0.03, 0.035, 0, -0.03, 0, b.paint(c, 0.4), 0.002)
+    for (const x of [-0.45, 0, 0.45]) {
+      b.cyl(0.008, 0.008, 0.06, x, -0.09, 0, b.paint(c, 0.4))
+      const head = b.cyl(0.032, 0.032, 0.13, x, -0.09, 0, b.paint(c, 0.4))
+      // the head hangs from its middle and points at the wall behind
+      head.geometry.translate(0, -0.12, 0)
+      head.rotation.x = 0.53
+      const face = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.026, 0.026, 0.003, 28).translate(0, -0.1215, 0),
+        b.lens().m,
+      )
+      head.add(face)
+    }
+  },
+  ledstrip: (b) => {
+    b.box(1.2, 0.018, 0.016, 0, -0.009, 0.008, b.paint('#e9e6e1'), 0.002)
+    b.box(1.18, 0.01, 0.003, 0, -0.005, 0.0165, b.lens(), 0.001)
+  },
   art: (b, c = KINDS.art.color) => {
     const w = 0.88,
       h = 1.1,
@@ -284,14 +333,23 @@ const BUILD: Partial<Record<Kind, (b: Maker, c?: string) => unknown>> = {
     b.put(new THREE.PlaneGeometry(w - 0.2, h - 0.24), { m: print(c), w: 1, h: 1 }, 0, 0, 0.016).castShadow = false
   },
 }
-export function buildObject(o: Pick<SceneObject, 'kind' | 'color'>, ceiling: number): THREE.Group {
-  const g = new THREE.Group()
-  const b = maker(g),
+export function buildObject(
+  o: Pick<SceneObject, 'kind' | 'color' | 'rough' | 'polish'>,
+  ceiling: number,
+  /** The colour of its light in kelvin when it is on */
+  kelvin?: number,
+): THREE.Group {
+  const g = new THREE.Group(),
+    lit = kelvin ? glow(kelvin) : undefined
+  // hanging things are drawn down from the ceiling
+  const top = KINDS[o.kind].place === 'ceiling' ? ceiling : 0
+  const b = maker(g, { rough: o.rough, polish: o.polish }, lit),
     set = BUILD[o.kind],
     color = o.color ?? undefined
-  if (set) set(b, color)
-  // hanging lamps are drawn down from the ceiling
-  else b.model(o.kind as ProductName, { y: KINDS[o.kind].place === 'ceiling' ? ceiling : 0, color })
+  if (set) {
+    set(b, color)
+    for (const part of g.children) part.position.y += top
+  } else b.model(o.kind as ProductName, { y: top, color, lit })
   return g
 }
 /** Frees what belongs to this piece alone. Models and finishes are shared and stay. */
