@@ -314,6 +314,9 @@ export default function Landing() {
             <a href="#pricing" className="py-2 hover:text-coral">
               Pricing
             </a>
+            <Link to="/credits" className="py-2 hover:text-coral">
+              Credits
+            </Link>
           </nav>
         </div>
       </footer>

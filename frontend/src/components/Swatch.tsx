@@ -1,16 +1,28 @@
 import { useEffect, useRef } from 'react'
 import type { Surface } from '../engine/scene'
-import { drawSurface } from '../engine/surfaces'
+import { paint } from '../engine/textures'
 
-/** A real sample of a finish, drawn by the same code that covers the 3D room. */
+/** A real sample of a finish, coloured by the same code that covers the 3D room. */
 export function Swatch({ surface, className = '' }: { surface: Surface; className?: string }) {
-  const ref = useRef<HTMLCanvasElement>(null)
-  const { material, color, tile_cm } = surface
+  const ref = useRef<HTMLCanvasElement>(null),
+    { material, color, tile_cm } = surface
   useEffect(() => {
-    const c = ref.current!,
-      src = drawSurface({ material, color, tile_cm }).canvas
-    c.width = c.height = 512
-    c.getContext('2d')!.drawImage(src, 0, 0, 512, 512)
+    let live = true
+    void paint({ material, color, tile_cm }, 512, false).then((p) => {
+      if (live && p) ref.current!.getContext('2d')!.drawImage(p.color, 0, 0)
+    })
+    return () => {
+      live = false
+    }
   }, [material, color, tile_cm])
-  return <canvas ref={ref} className={className} aria-hidden="true" />
+  return (
+    <canvas
+      ref={ref}
+      width={512}
+      height={512}
+      className={className}
+      style={{ backgroundColor: color }}
+      aria-hidden="true"
+    />
+  )
 }

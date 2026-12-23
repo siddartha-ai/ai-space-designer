@@ -24,9 +24,20 @@ Brought forward from later phases because the dashboard needs them: real account
 
 Also here, ahead of their phases: undo and redo, saving by itself, doors and windows that are real holes in the wall, opening a saved version and going back to it.
 
+## Done: a realistic look
+
+Brought forward because it matters most to the person this is for. Covers most of prompt 13 and part of 14, 15, 16 and 25.
+
+| Part | State |
+|---|---|
+| Finishes | 23 picture sets with colour, relief and roughness, drawn by `scripts/textures.py`, used for floors, walls and furniture |
+| Furniture | 20 real models with checked licences (`docs/CREDITS.md`, shown at `/credits`), the rest built in code with the same finishes |
+| Light | Light from real surroundings, sun through the windows only, warm lamps in the evening |
+| Picture quality | Fast, Balanced (soft shading in corners) and Best (finer shadows, also from lamps); kept per computer |
+
 ## Checked
 
-- 33 server tests, 32 website tests (including about 270 generated buildings), 8 browser tests of the whole app
+- 33 server tests, 34 website tests (including about 270 generated buildings), 9 browser tests of the whole app
 - Pages looked at on a wide screen and a phone size
 
 ## Limits today
@@ -44,4 +55,4 @@ Also here, ahead of their phases: undo and redo, saving by itself, doors and win
 
 ## Next
 
-Realistic materials, light and furniture (prompts 13 to 16 and 25), brought forward, then the editor of phase 3.
+The editor of phase 3: add, move, turn, resize and copy furniture; more doors and windows; measuring. Then the rest of phase 4.

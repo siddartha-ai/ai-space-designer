@@ -34,6 +34,22 @@ class Faces {
   }
 }
 
+/** The heights at which the end of a panel is open, because no other panel touches it there. */
+function bare(p: Panel, x: number, panels: Panel[]) {
+  let open: [number, number][] = [[p.bottom, p.top]]
+  for (const q of panels)
+    if (q !== p && Math.abs((x === p.from ? q.to : q.from) - x) < 0.001)
+      open = open.flatMap(([a, b]): [number, number][] =>
+        q.top <= a || q.bottom >= b
+          ? [[a, b]]
+          : [
+              [a, q.bottom],
+              [q.top, b],
+            ],
+      )
+  return open.filter(([a, b]) => b - a > 0.001)
+}
+
 /**
  * Wall i of an outline. The origin is the wall's first corner, x runs along it, z points into the room.
  * `finish` is the inside face, `solid` everything else, reaching to the outer corners.
@@ -80,8 +96,8 @@ export function wallGeometry(
     solid.add([B, y0, z], [A, y0, z], [A, y1, z], [B, y1, z])
     solid.add([c, y1, 0], [d, y1, 0], [B, y1, z], [A, y1, z])
     if (y0 > 0.001) solid.add([A, y0, z], [B, y0, z], [d, y0, 0], [c, y0, 0])
-    solid.add([A, y0, z], [c, y0, 0], [c, y1, 0], [A, y1, z])
-    solid.add([d, y0, 0], [B, y0, z], [B, y1, z], [d, y1, 0])
+    for (const [q0, q1] of bare(p, a, panels)) solid.add([A, q0, z], [c, q0, 0], [c, q1, 0], [A, q1, z])
+    for (const [q0, q1] of bare(p, b, panels)) solid.add([d, q0, 0], [B, q0, z], [B, q1, z], [d, q1, 0])
     if (c < a - 0.001) solid.add([c, y0, 0], [a, y0, 0], [a, y1, 0], [c, y1, 0])
     if (d > b + 0.001) solid.add([b, y0, 0], [d, y0, 0], [d, y1, 0], [b, y1, 0])
   }
@@ -91,7 +107,8 @@ export function wallGeometry(
 export function partitionGeometry(panels: Panel[], thickness: number, tex: { w: number; h: number }) {
   const f = new Faces(),
     t = thickness / 2
-  for (const { from: a, to: b, bottom: y0, top: y1 } of panels) {
+  for (const p of panels) {
+    const { from: a, to: b, bottom: y0, top: y1 } = p
     const uv = (p: number, q: number): [number, number][] => [
       [p / tex.w, y0 / tex.h],
       [q / tex.w, y0 / tex.h],
@@ -100,8 +117,8 @@ export function partitionGeometry(panels: Panel[], thickness: number, tex: { w: 
     ]
     f.add([a, y0, t], [b, y0, t], [b, y1, t], [a, y1, t], uv(a, b))
     f.add([b, y0, -t], [a, y0, -t], [a, y1, -t], [b, y1, -t], uv(b, a))
-    f.add([a, y0, -t], [a, y0, t], [a, y1, t], [a, y1, -t], uv(0, thickness))
-    f.add([b, y0, t], [b, y0, -t], [b, y1, -t], [b, y1, t], uv(0, thickness))
+    for (const [q0, q1] of bare(p, a, panels)) f.add([a, q0, -t], [a, q0, t], [a, q1, t], [a, q1, -t], uv(0, thickness))
+    for (const [q0, q1] of bare(p, b, panels)) f.add([b, q0, t], [b, q0, -t], [b, q1, -t], [b, q1, t], uv(0, thickness))
     f.add([a, y1, t], [b, y1, t], [b, y1, -t], [a, y1, -t])
     if (y0 > 0.001) f.add([a, y0, -t], [b, y0, -t], [b, y0, t], [a, y0, t])
   }

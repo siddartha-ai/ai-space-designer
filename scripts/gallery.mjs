@@ -11,8 +11,8 @@ const SHOTS = [['cafe'], ['hotel', 'evening'], ['home'], ['restaurant', 'evening
 const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH, args: ['--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] })
 for (const [scene, light = 'day'] of SHOTS.filter(([s]) => !only || s === only)) {
   const page = await browser.newPage({ viewport: { width: 1400, height: 1000 } })
-  await page.goto(`${process.env.SITE ?? 'http://localhost:5173'}/render?scene=${scene}&light=${light}`)
-  await page.waitForSelector('canvas', { timeout: 10_000 }); await page.waitForTimeout(2500)
+  await page.goto(`${process.env.SITE ?? 'http://localhost:5173'}/render?scene=${scene}&light=${light}&quality=high`)
+  await page.waitForSelector('canvas', { timeout: 10_000 }); await page.waitForLoadState('networkidle'); await page.waitForTimeout(4000)
   const png = (await page.screenshot()).toString('base64')
   const webp = await page.evaluate(async (b64) => {
     const img = new Image(); img.src = 'data:image/png;base64,' + b64; await img.decode()

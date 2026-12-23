@@ -8,6 +8,7 @@ import { Room3D } from '../components/Room3D'
 import type { CameraView } from '../engine/SceneView'
 import { area, problems } from '../engine/geometry'
 import * as plan from '../engine/plan'
+import { QUALITIES, useQuality, type Quality } from '../engine/quality'
 import {
   CATEGORIES,
   CATEGORY_KEYS,
@@ -147,17 +148,39 @@ function SavedDesign({ design, onClose }: { design: Design; onClose: () => void 
           Use this version
         </button>
       </header>
-      <main className="relative flex-1 bg-wine-deep">
+      <main className="relative flex-1 bg-stage">
         <Room3D
           scene={design.scene}
           level={level}
           low={design.scene.rooms.length > 1 && level !== 'all'}
           label={`${design.name} in 3D. Drag to turn it.`}
         >
-          <p className="absolute inset-0 grid place-items-center text-white">Loading the 3D view…</p>
+          <p className="absolute inset-0 grid place-items-center text-ink">Loading the 3D view…</p>
         </Room3D>
       </main>
     </div>
+  )
+}
+
+/** Kept on this computer, not in the project, because it depends on how fast the computer is. */
+function PictureQuality() {
+  const { quality, set } = useQuality()
+  return (
+    <label className="flex min-h-11 items-center gap-2 px-2">
+      <span className="text-mute">Picture</span>
+      <select
+        aria-label="Picture quality"
+        className="field h-10 w-auto py-0"
+        value={quality}
+        onChange={(e) => set(e.target.value as Quality)}
+      >
+        {QUALITIES.map(([q, n]) => (
+          <option key={q} value={q}>
+            {n}
+          </option>
+        ))}
+      </select>
+    </label>
   )
 }
 
@@ -325,13 +348,14 @@ function Editor() {
                     Low walls
                   </Toggle>
                 )}
+                <PictureQuality />
                 <button className={step} onClick={() => setReset((n) => n + 1)}>
                   Reset camera
                 </button>
               </>
             )}
           </div>
-          <div className="relative flex-1 bg-wine-deep">
+          <div className="relative flex-1 bg-stage">
             {mode === '2d' ? (
               <PlanEditor tool={tool} fit={reset} onDone={() => setTool('select')} onHint={setHint} />
             ) : rooms.length || all ? (
@@ -346,10 +370,10 @@ function Editor() {
                 onSelect={select}
                 label={`${project.name} in 3D. Drag to turn it.`}
               >
-                <p className="absolute inset-0 grid place-items-center text-white">Loading the 3D view…</p>
+                <p className="absolute inset-0 grid place-items-center text-ink">Loading the 3D view…</p>
               </Room3D>
             ) : (
-              <p className="absolute inset-0 grid place-items-center p-6 text-center text-white">
+              <p className="absolute inset-0 grid place-items-center p-6 text-center text-ink">
                 This floor is empty. Add a room, or draw one in the 2D plan.
               </p>
             )}
