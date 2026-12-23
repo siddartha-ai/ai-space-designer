@@ -1,0 +1,2038 @@
+{
+ "finishes": [
+  {
+   "name": "White marble",
+   "shelf": "Stone",
+   "color": "#f1efec",
+   "for": [
+    "floor",
+    "wall"
+   ]
+  },
+  {
+   "name": "White marble, large slabs",
+   "shelf": "Stone",
+   "color": "#f1efec",
+   "for": [
+    "floor",
+    "wall"
+   ]
+  },
+  {
+   "name": "Polished white marble",
+   "shelf": "Stone",
+   "color": "#f4f2ef",
+   "for": [
+    "floor",
+    "wall"
+   ]
+  },
+  {
+   "name": "Black marble",
+   "shelf": "Stone",
+   "color": "#232224",
+   "for": [
+    "floor",
+    "wall"
+   ]
+  },
+  {
+   "name": "Green marble",
+   "shelf": "Stone",
+   "color": "#2f4a3f",
+   "for": [
+    "floor",
+    "wall"
+   ]
+  },
+  {
+   "name": "Beige marble",
+   "shelf": "Stone",
+   "color": "#ddccb4",
+   "for": [
+    "floor",
+    "wall"
+   ]
+  },
+  {
+   "name": "Travertine",
+   "shelf": "Stone",
+   "color": "#dccbb0",
+   "for": [
+    "floor",
+    "wall"
+   ]
+  },
+  {
+   "name": "Silver travertine",
+   "shelf": "Stone",
+   "color": "#bdb8b0",
+   "for": [
+    "floor",
+    "wall"
+   ]
+  },
+  {
+   "name": "Grey granite",
+   "shelf": "Stone",
+   "color": "#8d8b8a",
+   "for": [
+    "floor"
+   ]
+  },
+  {
+   "name": "Black granite, polished",
+   "shelf": "Stone",
+   "color": "#3a393a",
+   "for": [
+    "floor"
+   ]
+  },
+  {
+   "name": "Slate",
+   "shelf": "Stone",
+   "color": "#5b6167",
+   "for": [
+    "floor",
+    "wall"
+   ]
+  },
+  {
+   "name": "Split stone",
+   "shelf": "Stone",
+   "color": "#b5a48e",
+   "for": [
+    "wall"
+   ]
+  },
+  {
+   "name": "Light terrazzo",
+   "shelf": "Stone",
+   "color": "#ece4da",
+   "for": [
+    "floor"
+   ]
+  },
+  {
+   "name": "Green terrazzo",
+   "shelf": "Stone",
+   "color": "#a9b8a4",
+   "for": [
+    "floor"
+   ]
+  },
+  {
+   "name": "Plain tile",
+   "shelf": "Tile",
+   "color": "#d9cfc4",
+   "for": [
+    "floor",
+    "wall"
+   ]
+  },
+  {
+   "name": "White porcelain, large",
+   "shelf": "Tile",
+   "color": "#f2f0ec",
+   "for": [
+    "floor",
+    "wall"
+   ]
+  },
+  {
+   "name": "Charcoal porcelain",
+   "shelf": "Tile",
+   "color": "#4a4848",
+   "for": [
+    "floor",
+    "wall"
+   ]
+  },
+  {
+   "name": "White hexagon",
+   "shelf": "Tile",
+   "color": "#eeeae4",
+   "for": [
+    "floor",
+    "wall"
+   ]
+  },
+  {
+   "name": "Black hexagon",
+   "shelf": "Tile",
+   "color": "#333233",
+   "for": [
+    "floor",
+    "wall"
+   ]
+  },
+  {
+   "name": "Handmade green",
+   "shelf": "Tile",
+   "color": "#4d8577",
+   "for": [
+    "floor",
+    "wall"
+   ]
+  },
+  {
+   "name": "Handmade blue",
+   "shelf": "Tile",
+   "color": "#3f6b8c",
+   "for": [
+    "floor",
+    "wall"
+   ]
+  },
+  {
+   "name": "Handmade white",
+   "shelf": "Tile",
+   "color": "#ebe6dc",
+   "for": [
+    "floor",
+    "wall"
+   ]
+  },
+  {
+   "name": "Handmade blush",
+   "shelf": "Tile",
+   "color": "#d8a797",
+   "for": [
+    "floor",
+    "wall"
+   ]
+  },
+  {
+   "name": "White subway tile",
+   "shelf": "Tile",
+   "color": "#f3f1ec",
+   "for": [
+    "wall"
+   ]
+  },
+  {
+   "name": "Sage subway tile",
+   "shelf": "Tile",
+   "color": "#a3b39c",
+   "for": [
+    "wall"
+   ]
+  },
+  {
+   "name": "Terracotta",
+   "shelf": "Tile",
+   "color": "#bd6746",
+   "for": [
+    "floor"
+   ]
+  },
+  {
+   "name": "Black and white checkerboard",
+   "shelf": "Tile",
+   "color": "#2b2829",
+   "for": [
+    "floor"
+   ]
+  },
+  {
+   "name": "Wine checkerboard",
+   "shelf": "Tile",
+   "color": "#6d1a29",
+   "for": [
+    "floor"
+   ]
+  },
+  {
+   "name": "Oak planks",
+   "shelf": "Wood",
+   "color": "#c4a27c",
+   "for": [
+    "floor",
+    "wall",
+    "ceiling"
+   ]
+  },
+  {
+   "name": "Honey oak planks",
+   "shelf": "Wood",
+   "color": "#bb8a58",
+   "for": [
+    "floor",
+    "wall",
+    "ceiling"
+   ]
+  },
+  {
+   "name": "Pale ash planks",
+   "shelf": "Wood",
+   "color": "#d9c8ae",
+   "for": [
+    "floor",
+    "wall",
+    "ceiling"
+   ]
+  },
+  {
+   "name": "Smoked oak planks",
+   "shelf": "Wood",
+   "color": "#7a5c44",
+   "for": [
+    "floor",
+    "wall",
+    "ceiling"
+   ]
+  },
+  {
+   "name": "Walnut planks",
+   "shelf": "Wood",
+   "color": "#6b4a35",
+   "for": [
+    "floor",
+    "wall",
+    "ceiling"
+   ]
+  },
+  {
+   "name": "Grey-washed planks",
+   "shelf": "Wood",
+   "color": "#a9a39b",
+   "for": [
+    "floor",
+    "wall",
+    "ceiling"
+   ]
+  },
+  {
+   "name": "Oak herringbone",
+   "shelf": "Wood",
+   "color": "#ad7a4a",
+   "for": [
+    "floor"
+   ]
+  },
+  {
+   "name": "Walnut herringbone",
+   "shelf": "Wood",
+   "color": "#6e4c36",
+   "for": [
+    "floor"
+   ]
+  },
+  {
+   "name": "Oak wall panels",
+   "shelf": "Wood",
+   "color": "#94806a",
+   "for": [
+    "wall",
+    "ceiling"
+   ]
+  },
+  {
+   "name": "Walnut wall panels",
+   "shelf": "Wood",
+   "color": "#5f4636",
+   "for": [
+    "wall",
+    "ceiling"
+   ]
+  },
+  {
+   "name": "Wood panelling",
+   "shelf": "Wood",
+   "color": "#8a5a37",
+   "for": [
+    "wall",
+    "ceiling"
+   ]
+  },
+  {
+   "name": "White panelling",
+   "shelf": "Wood",
+   "color": "#efeae2",
+   "for": [
+    "wall",
+    "ceiling"
+   ]
+  },
+  {
+   "name": "Warm white",
+   "shelf": "Paint and plaster",
+   "color": "#f3ece2",
+   "for": [
+    "wall",
+    "ceiling"
+   ]
+  },
+  {
+   "name": "Clean white",
+   "shelf": "Paint and plaster",
+   "color": "#f7f6f3",
+   "for": [
+    "wall",
+    "ceiling"
+   ]
+  },
+  {
+   "name": "Blush",
+   "shelf": "Paint and plaster",
+   "color": "#ecd2c7",
+   "for": [
+    "wall",
+    "ceiling"
+   ]
+  },
+  {
+   "name": "Sage",
+   "shelf": "Paint and plaster",
+   "color": "#b3bda6",
+   "for": [
+    "wall",
+    "ceiling"
+   ]
+  },
+  {
+   "name": "Dusty blue",
+   "shelf": "Paint and plaster",
+   "color": "#a3b4c4",
+   "for": [
+    "wall",
+    "ceiling"
+   ]
+  },
+  {
+   "name": "Navy",
+   "shelf": "Paint and plaster",
+   "color": "#2c3a55",
+   "for": [
+    "wall",
+    "ceiling"
+   ]
+  },
+  {
+   "name": "Ochre",
+   "shelf": "Paint and plaster",
+   "color": "#c99a4b",
+   "for": [
+    "wall",
+    "ceiling"
+   ]
+  },
+  {
+   "name": "Wine",
+   "shelf": "Paint and plaster",
+   "color": "#6d1a29",
+   "for": [
+    "wall",
+    "ceiling"
+   ]
+  },
+  {
+   "name": "Charcoal",
+   "shelf": "Paint and plaster",
+   "color": "#403d3e",
+   "for": [
+    "wall",
+    "ceiling"
+   ]
+  },
+  {
+   "name": "Gloss white",
+   "shelf": "Paint and plaster",
+   "color": "#f7f5f1",
+   "for": [
+    "wall",
+    "ceiling"
+   ]
+  },
+  {
+   "name": "Clay plaster",
+   "shelf": "Paint and plaster",
+   "color": "#d8cbbb",
+   "for": [
+    "wall",
+    "ceiling"
+   ]
+  },
+  {
+   "name": "Pink plaster",
+   "shelf": "Paint and plaster",
+   "color": "#d9b3a2",
+   "for": [
+    "wall",
+    "ceiling"
+   ]
+  },
+  {
+   "name": "Grey plaster",
+   "shelf": "Paint and plaster",
+   "color": "#b5b1ab",
+   "for": [
+    "wall",
+    "ceiling"
+   ]
+  },
+  {
+   "name": "Striped wallpaper",
+   "shelf": "Paper and cloth",
+   "color": "#c98a7d",
+   "for": [
+    "wall"
+   ]
+  },
+  {
+   "name": "Blue stripes",
+   "shelf": "Paper and cloth",
+   "color": "#7f96ad",
+   "for": [
+    "wall"
+   ]
+  },
+  {
+   "name": "Linen wall covering",
+   "shelf": "Paper and cloth",
+   "color": "#c9bba8",
+   "for": [
+    "wall",
+    "ceiling"
+   ]
+  },
+  {
+   "name": "Dark green cloth",
+   "shelf": "Paper and cloth",
+   "color": "#4b5a4a",
+   "for": [
+    "wall",
+    "ceiling"
+   ]
+  },
+  {
+   "name": "Beige carpet",
+   "shelf": "Paper and cloth",
+   "color": "#a99c90",
+   "for": [
+    "floor"
+   ]
+  },
+  {
+   "name": "Grey carpet",
+   "shelf": "Paper and cloth",
+   "color": "#8b8a8a",
+   "for": [
+    "floor"
+   ]
+  },
+  {
+   "name": "Wine carpet",
+   "shelf": "Paper and cloth",
+   "color": "#6f2f38",
+   "for": [
+    "floor"
+   ]
+  },
+  {
+   "name": "Red brick",
+   "shelf": "Brick and concrete",
+   "color": "#a3553f",
+   "for": [
+    "wall"
+   ]
+  },
+  {
+   "name": "White painted brick",
+   "shelf": "Brick and concrete",
+   "color": "#ebe6de",
+   "for": [
+    "wall"
+   ]
+  },
+  {
+   "name": "Dark brick",
+   "shelf": "Brick and concrete",
+   "color": "#5a4540",
+   "for": [
+    "wall"
+   ]
+  },
+  {
+   "name": "Concrete",
+   "shelf": "Brick and concrete",
+   "color": "#a7a5a1",
+   "for": [
+    "floor",
+    "wall",
+    "ceiling"
+   ]
+  },
+  {
+   "name": "Polished concrete",
+   "shelf": "Brick and concrete",
+   "color": "#9b9995",
+   "for": [
+    "floor",
+    "wall",
+    "ceiling"
+   ]
+  },
+  {
+   "name": "Dark concrete",
+   "shelf": "Brick and concrete",
+   "color": "#5f5e5d",
+   "for": [
+    "floor",
+    "wall",
+    "ceiling"
+   ]
+  },
+  {
+   "name": "Brushed steel",
+   "shelf": "Metal",
+   "color": "#b9b7b4",
+   "for": [
+    "wall",
+    "ceiling"
+   ]
+  },
+  {
+   "name": "Brushed brass",
+   "shelf": "Metal",
+   "color": "#c09a55",
+   "for": [
+    "wall",
+    "ceiling"
+   ]
+  },
+  {
+   "name": "Aged copper",
+   "shelf": "Metal",
+   "color": "#a5684a",
+   "for": [
+    "wall",
+    "ceiling"
+   ]
+  }
+ ],
+ "furniture": [
+  {
+   "kind": "sofa",
+   "name": "Sofa",
+   "words": "couch settee fabric",
+   "group": "Seating",
+   "place": "against a wall",
+   "size": [
+    2.18,
+    0.93,
+    0.95
+   ],
+   "color": "#a19682",
+   "colour": true
+  },
+  {
+   "kind": "velvetsofa",
+   "name": "Velvet sofa",
+   "words": "couch settee luxury brass",
+   "group": "Seating",
+   "place": "against a wall",
+   "size": [
+    2.04,
+    0.9,
+    0.96
+   ],
+   "color": "#1f487b",
+   "colour": true
+  },
+  {
+   "kind": "leathersofa",
+   "name": "Leather sofa",
+   "words": "couch settee tan modern",
+   "group": "Seating",
+   "place": "against a wall",
+   "size": [
+    2.2,
+    0.77,
+    0.92
+   ],
+   "color": "#a16b46"
+  },
+  {
+   "kind": "chesterfield",
+   "name": "Chesterfield sofa",
+   "words": "couch settee classic black leather",
+   "group": "Seating",
+   "place": "against a wall",
+   "size": [
+    1.8,
+    0.8,
+    0.78
+   ],
+   "color": "#454548"
+  },
+  {
+   "kind": "cornersofa",
+   "name": "Corner sofa",
+   "words": "couch sectional chaise",
+   "group": "Seating",
+   "place": "against a wall",
+   "size": [
+    2.44,
+    0.86,
+    1.63
+   ],
+   "color": "#928e88",
+   "colour": true
+  },
+  {
+   "kind": "loveseat",
+   "name": "Two-seat sofa",
+   "words": "couch settee small loveseat",
+   "group": "Seating",
+   "place": "against a wall",
+   "size": [
+    1.43,
+    0.9,
+    0.88
+   ],
+   "color": "#213c2e",
+   "colour": true
+  },
+  {
+   "kind": "armchair",
+   "name": "Armchair",
+   "words": "seat",
+   "group": "Seating",
+   "place": "floor",
+   "size": [
+    0.76,
+    0.84,
+    0.79
+   ],
+   "color": "#e3ded4",
+   "colour": true
+  },
+  {
+   "kind": "leatherarmchair",
+   "name": "Leather armchair",
+   "words": "seat tan",
+   "group": "Seating",
+   "place": "floor",
+   "size": [
+    0.84,
+    0.97,
+    0.94
+   ],
+   "color": "#886232"
+  },
+  {
+   "kind": "buttonchair",
+   "name": "Buttoned armchair",
+   "words": "seat accent",
+   "group": "Seating",
+   "place": "floor",
+   "size": [
+    0.66,
+    0.78,
+    0.73
+   ],
+   "color": "#33444e",
+   "colour": true
+  },
+  {
+   "kind": "loungechair",
+   "name": "Wooden lounge chair",
+   "words": "recliner seat",
+   "group": "Seating",
+   "place": "floor",
+   "size": [
+    0.76,
+    1.08,
+    1.01
+   ],
+   "color": "#59524c",
+   "colour": true
+  },
+  {
+   "kind": "swivelchair",
+   "name": "Swivel chair",
+   "words": "seat modern",
+   "group": "Seating",
+   "place": "floor",
+   "size": [
+    0.7,
+    0.98,
+    0.83
+   ],
+   "color": "#5a5756",
+   "colour": true
+  },
+  {
+   "kind": "chair",
+   "name": "Dining chair",
+   "words": "seat upholstered",
+   "group": "Seating",
+   "place": "floor",
+   "size": [
+    0.55,
+    0.92,
+    0.64
+   ],
+   "color": "#b5a8a2",
+   "colour": true
+  },
+  {
+   "kind": "woodchair",
+   "name": "Wooden chair",
+   "words": "seat dining cross back farmhouse",
+   "group": "Seating",
+   "place": "floor",
+   "size": [
+    0.46,
+    0.95,
+    0.58
+   ],
+   "color": "#684322"
+  },
+  {
+   "kind": "shellchair",
+   "name": "Shell chair",
+   "words": "seat white cafe scandinavian",
+   "group": "Seating",
+   "place": "floor",
+   "size": [
+    0.48,
+    0.85,
+    0.55
+   ],
+   "color": "#cfccc7",
+   "colour": true
+  },
+  {
+   "kind": "velvetchair",
+   "name": "Velvet dining chair",
+   "words": "seat luxury",
+   "group": "Seating",
+   "place": "floor",
+   "size": [
+    0.58,
+    0.83,
+    0.57
+   ],
+   "color": "#082445",
+   "colour": true
+  },
+  {
+   "kind": "officechair",
+   "name": "Office chair",
+   "words": "desk leather work black",
+   "group": "Seating",
+   "place": "floor",
+   "size": [
+    0.7,
+    1.15,
+    0.78
+   ],
+   "color": "#21201f"
+  },
+  {
+   "kind": "taskchair",
+   "name": "Desk chair",
+   "words": "office work fabric",
+   "group": "Seating",
+   "place": "floor",
+   "size": [
+    0.65,
+    0.96,
+    0.65
+   ],
+   "color": "#aaa1a3",
+   "colour": true
+  },
+  {
+   "kind": "stool",
+   "name": "Bar chair",
+   "words": "stool counter leather",
+   "group": "Seating",
+   "place": "floor",
+   "size": [
+    0.49,
+    1.08,
+    0.57
+   ],
+   "color": "#896344"
+  },
+  {
+   "kind": "roundstool",
+   "name": "Bar stool",
+   "words": "counter modern",
+   "group": "Seating",
+   "place": "floor",
+   "size": [
+    0.47,
+    0.81,
+    0.48
+   ],
+   "color": "#877f77"
+  },
+  {
+   "kind": "metalstool",
+   "name": "Metal stool",
+   "words": "bar industrial cafe",
+   "group": "Seating",
+   "place": "floor",
+   "size": [
+    0.46,
+    0.61,
+    0.42
+   ],
+   "color": "#2c2c2c"
+  },
+  {
+   "kind": "pouf",
+   "name": "Tufted footstool",
+   "words": "ottoman pouf round velvet",
+   "group": "Seating",
+   "place": "floor",
+   "size": [
+    1,
+    0.4,
+    1
+   ],
+   "color": "#356954",
+   "colour": true
+  },
+  {
+   "kind": "ottoman",
+   "name": "Round footstool",
+   "words": "ottoman pouf classic",
+   "group": "Seating",
+   "place": "floor",
+   "size": [
+    0.89,
+    0.44,
+    0.9
+   ],
+   "color": "#bdb1a4",
+   "colour": true
+  },
+  {
+   "kind": "bench",
+   "name": "Bench",
+   "words": "seat hall",
+   "group": "Seating",
+   "place": "floor",
+   "size": [
+    1.01,
+    0.46,
+    0.41
+   ],
+   "color": "#c8b29e",
+   "colour": true
+  },
+  {
+   "kind": "coffeetable",
+   "name": "Coffee table",
+   "words": "oak metal living",
+   "group": "Tables",
+   "place": "floor",
+   "size": [
+    1.1,
+    0.4,
+    0.55
+   ],
+   "color": "#937450"
+  },
+  {
+   "kind": "marblecoffee",
+   "name": "Marble coffee table",
+   "words": "gold living luxury",
+   "group": "Tables",
+   "place": "floor",
+   "size": [
+    1.2,
+    0.41,
+    0.58
+   ],
+   "color": "#ded6d0"
+  },
+  {
+   "kind": "roundcoffee",
+   "name": "Round coffee table",
+   "words": "wood living",
+   "group": "Tables",
+   "place": "floor",
+   "size": [
+    1.1,
+    0.42,
+    1.1
+   ],
+   "color": "#8e6237"
+  },
+  {
+   "kind": "sidetable",
+   "name": "Side table",
+   "words": "end round metal",
+   "group": "Tables",
+   "place": "floor",
+   "size": [
+    0.47,
+    0.5,
+    0.47
+   ],
+   "color": "#4c4c4c"
+  },
+  {
+   "kind": "marbleside",
+   "name": "Marble side table",
+   "words": "end",
+   "group": "Tables",
+   "place": "floor",
+   "size": [
+    0.51,
+    0.43,
+    0.51
+   ],
+   "color": "#c1b8a9"
+  },
+  {
+   "kind": "diningtable",
+   "name": "Long dining table",
+   "words": "eat wood restaurant",
+   "group": "Tables",
+   "place": "floor",
+   "size": [
+    1.99,
+    0.8,
+    1.08
+   ],
+   "color": "#695948"
+  },
+  {
+   "kind": "smalldining",
+   "name": "Dining table",
+   "words": "eat wood restaurant",
+   "group": "Tables",
+   "place": "floor",
+   "size": [
+    1.64,
+    0.77,
+    0.95
+   ],
+   "color": "#5f3d22"
+  },
+  {
+   "kind": "roundtable",
+   "name": "Round oak table",
+   "words": "eat dining cafe",
+   "group": "Tables",
+   "place": "floor",
+   "size": [
+    1.04,
+    0.67,
+    1.04
+   ],
+   "color": "#af8155"
+  },
+  {
+   "kind": "walnutround",
+   "name": "Round walnut table",
+   "words": "eat dining cafe",
+   "group": "Tables",
+   "place": "floor",
+   "size": [
+    1.05,
+    0.79,
+    1.05
+   ],
+   "color": "#564232"
+  },
+  {
+   "kind": "console",
+   "name": "Console table",
+   "words": "hall glass",
+   "group": "Tables",
+   "place": "against a wall",
+   "size": [
+    1.2,
+    0.8,
+    0.4
+   ],
+   "color": "#a48268"
+  },
+  {
+   "kind": "desktable",
+   "name": "Desk",
+   "words": "work office walnut",
+   "group": "Tables",
+   "place": "against a wall",
+   "size": [
+    1.2,
+    0.85,
+    0.56
+   ],
+   "color": "#6a472d"
+  },
+  {
+   "kind": "barcart",
+   "name": "Drinks trolley",
+   "words": "bar cart hotel",
+   "group": "Tables",
+   "place": "floor",
+   "size": [
+    0.75,
+    0.8,
+    0.42
+   ],
+   "color": "#a48459"
+  },
+  {
+   "kind": "vanity",
+   "name": "Dressing table",
+   "words": "mirror makeup bedroom",
+   "group": "Tables",
+   "place": "against a wall",
+   "size": [
+    1.37,
+    1.31,
+    1.11
+   ],
+   "color": "#795630"
+  },
+  {
+   "kind": "bed",
+   "name": "Upholstered bed",
+   "words": "double sleep hotel grey",
+   "group": "Beds",
+   "place": "against a wall",
+   "size": [
+    1.71,
+    1.48,
+    2.25
+   ],
+   "color": "#8a7e73"
+  },
+  {
+   "kind": "woodbed",
+   "name": "Wooden bed",
+   "words": "double sleep oak platform",
+   "group": "Beds",
+   "place": "against a wall",
+   "size": [
+    2.12,
+    1.1,
+    2.17
+   ],
+   "color": "#9f8262"
+  },
+  {
+   "kind": "velvetbed",
+   "name": "Velvet bed",
+   "words": "double sleep luxury",
+   "group": "Beds",
+   "place": "against a wall",
+   "size": [
+    1.68,
+    1.34,
+    2.32
+   ],
+   "color": "#296075"
+  },
+  {
+   "kind": "walnutbed",
+   "name": "Walnut bed",
+   "words": "double sleep dark",
+   "group": "Beds",
+   "place": "against a wall",
+   "size": [
+    1.76,
+    1.49,
+    2.22
+   ],
+   "color": "#5f3a23"
+  },
+  {
+   "kind": "singlebed",
+   "name": "Single bed",
+   "words": "sleep small guest",
+   "group": "Beds",
+   "place": "against a wall",
+   "size": [
+    1.04,
+    1.05,
+    2.15
+   ],
+   "color": "#2a2927"
+  },
+  {
+   "kind": "nightstand",
+   "name": "Bedside table",
+   "words": "nightstand drawers walnut",
+   "group": "Beds",
+   "place": "against a wall",
+   "size": [
+    0.46,
+    0.62,
+    0.41
+   ],
+   "color": "#8d4d20"
+  },
+  {
+   "kind": "drawerside",
+   "name": "Slim bedside table",
+   "words": "nightstand drawer",
+   "group": "Beds",
+   "place": "against a wall",
+   "size": [
+    0.41,
+    0.6,
+    0.3
+   ],
+   "color": "#704122"
+  },
+  {
+   "kind": "wardrobe",
+   "name": "Wardrobe",
+   "words": "closet cupboard clothes dark",
+   "group": "Storage",
+   "place": "against a wall",
+   "size": [
+    1.29,
+    1.91,
+    0.51
+   ],
+   "color": "#414040"
+  },
+  {
+   "kind": "mirrorwardrobe",
+   "name": "Mirror wardrobe",
+   "words": "closet cupboard clothes white",
+   "group": "Storage",
+   "place": "against a wall",
+   "size": [
+    2.16,
+    2.26,
+    0.59
+   ],
+   "color": "#ffffff"
+  },
+  {
+   "kind": "slidingwardrobe",
+   "name": "Sliding wardrobe",
+   "words": "closet cupboard clothes white",
+   "group": "Storage",
+   "place": "against a wall",
+   "size": [
+    1.83,
+    2.02,
+    0.6
+   ],
+   "color": "#d8ccba"
+  },
+  {
+   "kind": "dresser",
+   "name": "Dark chest of drawers",
+   "words": "dresser bedroom",
+   "group": "Storage",
+   "place": "against a wall",
+   "size": [
+    1.52,
+    0.89,
+    0.51
+   ],
+   "color": "#4a311d"
+  },
+  {
+   "kind": "wooddresser",
+   "name": "Wooden chest of drawers",
+   "words": "dresser bedroom",
+   "group": "Storage",
+   "place": "against a wall",
+   "size": [
+    1.39,
+    0.89,
+    0.44
+   ],
+   "color": "#614126"
+  },
+  {
+   "kind": "bookcase",
+   "name": "Bookcase",
+   "words": "shelf oak",
+   "group": "Storage",
+   "place": "against a wall",
+   "size": [
+    0.86,
+    1.93,
+    0.45
+   ],
+   "color": "#795838"
+  },
+  {
+   "kind": "openshelf",
+   "name": "Open shelf",
+   "words": "bookcase industrial metal",
+   "group": "Storage",
+   "place": "against a wall",
+   "size": [
+    1.37,
+    1.83,
+    0.38
+   ],
+   "color": "#875d32"
+  },
+  {
+   "kind": "laddershelf",
+   "name": "Ladder shelf",
+   "words": "bookcase",
+   "group": "Storage",
+   "place": "against a wall",
+   "size": [
+    0.65,
+    2,
+    0.45
+   ],
+   "color": "#463725"
+  },
+  {
+   "kind": "sideboard",
+   "name": "Walnut sideboard",
+   "words": "cabinet buffet",
+   "group": "Storage",
+   "place": "against a wall",
+   "size": [
+    1.57,
+    0.94,
+    0.51
+   ],
+   "color": "#502c16"
+  },
+  {
+   "kind": "weavesideboard",
+   "name": "Carved sideboard",
+   "words": "cabinet buffet",
+   "group": "Storage",
+   "place": "against a wall",
+   "size": [
+    1.4,
+    0.8,
+    0.47
+   ],
+   "color": "#996a43"
+  },
+  {
+   "kind": "tvbench",
+   "name": "TV bench",
+   "words": "media cabinet",
+   "group": "Storage",
+   "place": "against a wall",
+   "size": [
+    1.8,
+    0.41,
+    0.47
+   ],
+   "color": "#90663c"
+  },
+  {
+   "kind": "bakersrack",
+   "name": "Kitchen rack",
+   "words": "cafe shelf metal",
+   "group": "Storage",
+   "place": "against a wall",
+   "size": [
+    1.21,
+    1.66,
+    0.61
+   ],
+   "color": "#47494a"
+  },
+  {
+   "kind": "lamp",
+   "name": "Tripod floor lamp",
+   "words": "standing light",
+   "group": "Lighting",
+   "place": "floor",
+   "size": [
+    0.67,
+    1.62,
+    0.52
+   ],
+   "color": "#565656",
+   "lamp": true
+  },
+  {
+   "kind": "readinglamp",
+   "name": "Reading lamp",
+   "words": "floor standing light",
+   "group": "Lighting",
+   "place": "floor",
+   "size": [
+    0.25,
+    1.48,
+    0.51
+   ],
+   "color": "#cbc9c7",
+   "lamp": true
+  },
+  {
+   "kind": "tablelamp",
+   "name": "Wooden table lamp",
+   "words": "light desk",
+   "group": "Lighting",
+   "place": "floor",
+   "size": [
+    0.38,
+    0.69,
+    0.38
+   ],
+   "color": "#d1cbc5",
+   "lamp": true
+  },
+  {
+   "kind": "globelamp",
+   "name": "Globe table lamp",
+   "words": "light marble brass",
+   "group": "Lighting",
+   "place": "floor",
+   "size": [
+    0.15,
+    0.48,
+    0.15
+   ],
+   "color": "#e4e1e1",
+   "lamp": true
+  },
+  {
+   "kind": "pendant",
+   "name": "Woven hanging lamp",
+   "words": "ceiling light pendant rattan",
+   "group": "Lighting",
+   "place": "on the ceiling",
+   "size": [
+    0.64,
+    1.01,
+    0.64
+   ],
+   "color": "#504330",
+   "lamp": true
+  },
+  {
+   "kind": "globes",
+   "name": "Glass globe lights",
+   "words": "ceiling light pendant cluster",
+   "group": "Lighting",
+   "place": "on the ceiling",
+   "size": [
+    0.49,
+    1.27,
+    0.48
+   ],
+   "color": "#c8c8c8",
+   "lamp": true
+  },
+  {
+   "kind": "barlight",
+   "name": "Bar light",
+   "words": "ceiling light pendant industrial linear",
+   "group": "Lighting",
+   "place": "on the ceiling",
+   "size": [
+    0.86,
+    1.22,
+    0.31
+   ],
+   "color": "#080808",
+   "lamp": true
+  },
+  {
+   "kind": "chandelier",
+   "name": "Brass chandelier",
+   "words": "ceiling light bulbs",
+   "group": "Lighting",
+   "place": "on the ceiling",
+   "size": [
+    0.44,
+    0.99,
+    0.42
+   ],
+   "color": "#72654f",
+   "lamp": true
+  },
+  {
+   "kind": "walllamp",
+   "name": "Wall lamp",
+   "words": "light sconce",
+   "group": "Lighting",
+   "place": "on a wall",
+   "size": [
+    0.1,
+    0.17,
+    0.16
+   ],
+   "color": "#c7c7c8",
+   "lamp": true
+  },
+  {
+   "kind": "mirror",
+   "name": "Arched mirror",
+   "words": "wall",
+   "group": "Decoration",
+   "place": "on a wall",
+   "size": [
+    0.51,
+    0.77,
+    0.14
+   ],
+   "color": "#62564e"
+  },
+  {
+   "kind": "roundmirror",
+   "name": "Round mirror",
+   "words": "wall",
+   "group": "Decoration",
+   "place": "on a wall",
+   "size": [
+    0.81,
+    0.81,
+    0.16
+   ],
+   "color": "#b5ac9f"
+  },
+  {
+   "kind": "clock",
+   "name": "Wall clock",
+   "words": "time",
+   "group": "Decoration",
+   "place": "on a wall",
+   "size": [
+    0.84,
+    0.84,
+    0.03
+   ],
+   "color": "#484848"
+  },
+  {
+   "kind": "whitepot",
+   "name": "Plant pot on a stand",
+   "words": "planter white",
+   "group": "Decoration",
+   "place": "floor",
+   "size": [
+    0.42,
+    0.58,
+    0.42
+   ],
+   "color": "#764323"
+  },
+  {
+   "kind": "lantern",
+   "name": "Lanterns",
+   "words": "candle",
+   "group": "Decoration",
+   "place": "floor",
+   "size": [
+    0.44,
+    0.31,
+    0.24
+   ],
+   "color": "#a49c8c"
+  },
+  {
+   "kind": "rug",
+   "name": "Fringed rug",
+   "words": "carpet mat black white",
+   "group": "Decoration",
+   "place": "rug",
+   "size": [
+    2.32,
+    0.01,
+    1.61
+   ],
+   "color": "#b8b5af"
+  },
+  {
+   "kind": "creamrug",
+   "name": "Cream rug",
+   "words": "carpet mat large",
+   "group": "Decoration",
+   "place": "rug",
+   "size": [
+    3.05,
+    0.03,
+    2.45
+   ],
+   "color": "#ccc2b6"
+  },
+  {
+   "kind": "persianrug",
+   "name": "Classic rug",
+   "words": "carpet mat persian",
+   "group": "Decoration",
+   "place": "rug",
+   "size": [
+    2,
+    0.01,
+    2.89
+   ],
+   "color": "#a8a29c"
+  },
+  {
+   "kind": "juterug",
+   "name": "Oval jute rug",
+   "words": "carpet mat natural",
+   "group": "Decoration",
+   "place": "rug",
+   "size": [
+    2.43,
+    0.01,
+    1.52
+   ],
+   "color": "#dcc9ae"
+  },
+  {
+   "kind": "leafart",
+   "name": "Leaf picture",
+   "words": "art painting frame",
+   "group": "Decoration",
+   "place": "on a wall",
+   "size": [
+    0.36,
+    0.51,
+    0.03
+   ],
+   "color": "#7e755f"
+  },
+  {
+   "kind": "goldart",
+   "name": "Gold ring picture",
+   "words": "art painting",
+   "group": "Decoration",
+   "place": "on a wall",
+   "size": [
+    0.76,
+    0.76,
+    0.04
+   ],
+   "color": "#c4c3c1"
+  },
+  {
+   "kind": "seaart",
+   "name": "Sea picture",
+   "words": "art painting",
+   "group": "Decoration",
+   "place": "on a wall",
+   "size": [
+    0.76,
+    0.75,
+    0.07
+   ],
+   "color": "#7b7571"
+  },
+  {
+   "kind": "abstractart",
+   "name": "Abstract picture",
+   "words": "art painting",
+   "group": "Decoration",
+   "place": "on a wall",
+   "size": [
+    0.6,
+    0.92,
+    0.05
+   ],
+   "color": "#c5c3bf"
+  },
+  {
+   "kind": "channelbed",
+   "name": "Channel-tufted bed with throw",
+   "words": "double king sleep hotel luxury headboard upholstered linen",
+   "group": "Beds",
+   "place": "against a wall",
+   "size": [
+    2.42,
+    1.12,
+    2.54
+   ],
+   "color": "#c9c5be",
+   "colour": true
+  },
+  {
+   "kind": "postbed",
+   "name": "Single bed with turned posts",
+   "words": "sleep small child guest wooden pine blanket",
+   "group": "Beds",
+   "place": "against a wall",
+   "size": [
+    1.27,
+    1.12,
+    2.24
+   ],
+   "color": "#8fa9c4",
+   "colour": true
+  },
+  {
+   "kind": "floatnight",
+   "name": "Floating bedside cabinet",
+   "words": "nightstand oak drawers wall",
+   "group": "Beds",
+   "place": "on a wall",
+   "size": [
+    0.62,
+    0.34,
+    0.4
+   ],
+   "color": "#c9a377"
+  },
+  {
+   "kind": "pinenight",
+   "name": "Wooden bedside table",
+   "words": "nightstand drawers pine",
+   "group": "Beds",
+   "place": "against a wall",
+   "size": [
+    0.54,
+    0.55,
+    0.63
+   ],
+   "color": "#b5743c"
+  },
+  {
+   "kind": "turnlamp",
+   "name": "Round wooden table lamp",
+   "words": "bedside light blue shade",
+   "group": "Lighting",
+   "place": "floor",
+   "size": [
+    0.32,
+    0.42,
+    0.32
+   ],
+   "color": "#9db8d6",
+   "lamp": true
+  },
+  {
+   "kind": "brassglobe",
+   "name": "Brass globe pendant",
+   "words": "ceiling light hanging milk glass",
+   "group": "Lighting",
+   "place": "on the ceiling",
+   "size": [
+    0.25,
+    1.65,
+    0.25
+   ],
+   "color": "#c08a3e",
+   "lamp": true
+  },
+  {
+   "kind": "curtain",
+   "name": "Curtain",
+   "words": "drape window fabric heavy",
+   "group": "Decoration",
+   "place": "against a wall",
+   "size": [
+    1.12,
+    2.58,
+    0.13
+   ],
+   "color": "#a79b8e",
+   "colour": true
+  },
+  {
+   "kind": "sheer",
+   "name": "Sheer curtain",
+   "words": "net voile window light",
+   "group": "Decoration",
+   "place": "against a wall",
+   "size": [
+    1.12,
+    2.58,
+    0.08
+   ],
+   "color": "#f4f1ec"
+  },
+  {
+   "kind": "slab",
+   "name": "Marble wall slab",
+   "words": "stone panel feature wall veins",
+   "group": "Decoration",
+   "place": "on a wall",
+   "size": [
+    2.4,
+    2.6,
+    0.02
+   ],
+   "color": "#e6e2dd"
+  },
+  {
+   "kind": "floatshelf",
+   "name": "Floating shelf",
+   "words": "wall board white",
+   "group": "Storage",
+   "place": "on a wall",
+   "size": [
+    1.1,
+    0.05,
+    0.24
+   ],
+   "color": "#f1eee9"
+  },
+  {
+   "kind": "frames",
+   "name": "Three framed prints",
+   "words": "art picture gallery wall poster",
+   "group": "Decoration",
+   "place": "on a wall",
+   "size": [
+    0.91,
+    0.94,
+    0.03
+   ],
+   "color": "#8c86b3"
+  },
+  {
+   "kind": "georug",
+   "name": "Geometric rug",
+   "words": "carpet mat large beige triangle pattern",
+   "group": "Decoration",
+   "place": "rug",
+   "size": [
+    3,
+    0.02,
+    2.2
+   ],
+   "color": "#cbbfab"
+  },
+  {
+   "kind": "plainrug",
+   "name": "Plain rug",
+   "words": "carpet mat small bedside",
+   "group": "Decoration",
+   "place": "rug",
+   "size": [
+    1.2,
+    0.02,
+    0.7
+   ],
+   "color": "#b9c4d4",
+   "colour": true
+  },
+  {
+   "kind": "shelfset",
+   "name": "Floating shelf with things",
+   "words": "wall board white cactus books picture",
+   "group": "Storage",
+   "place": "on a wall",
+   "size": [
+    1.1,
+    0.4,
+    0.24
+   ],
+   "color": "#f1eee9"
+  },
+  {
+   "kind": "bedsideset",
+   "name": "Floating cabinet with flowers",
+   "words": "nightstand oak drawers wall books vase",
+   "group": "Beds",
+   "place": "on a wall",
+   "size": [
+    0.62,
+    0.75,
+    0.4
+   ],
+   "color": "#c9a377"
+  },
+  {
+   "kind": "cafeset",
+   "name": "Cafe table with 2 chairs",
+   "words": "bistro restaurant marble",
+   "group": "Tables",
+   "place": "floor",
+   "size": [
+    1.75,
+    0.85,
+    0.72
+   ],
+   "color": "#e9e6e1",
+   "colour": true
+  },
+  {
+   "kind": "dining",
+   "name": "Dining table with 4 chairs",
+   "words": "eat restaurant",
+   "group": "Tables",
+   "place": "floor",
+   "size": [
+    1.65,
+    0.92,
+    2
+   ],
+   "color": "#a39687",
+   "colour": true
+  },
+  {
+   "kind": "desk",
+   "name": "Desk with chair and laptop",
+   "words": "work office computer",
+   "group": "Tables",
+   "place": "against a wall",
+   "size": [
+    1.2,
+    0.96,
+    1.2
+   ],
+   "color": "#a7a3a4",
+   "colour": true
+  },
+  {
+   "kind": "counter",
+   "name": "Counter",
+   "words": "cafe bar reception coffee machine",
+   "group": "Storage",
+   "place": "against a wall",
+   "size": [
+    3,
+    1.02,
+    0.75
+   ],
+   "color": "#8a5a37",
+   "colour": true
+  },
+  {
+   "kind": "tv",
+   "name": "TV on a bench",
+   "words": "television media",
+   "group": "Storage",
+   "place": "against a wall",
+   "size": [
+    1.8,
+    1.25,
+    0.47
+   ],
+   "color": "#7d6a58"
+  },
+  {
+   "kind": "shelf",
+   "name": "Bookcase with books",
+   "words": "shelf",
+   "group": "Storage",
+   "place": "against a wall",
+   "size": [
+    0.87,
+    1.93,
+    0.46
+   ],
+   "color": "#a57c4f"
+  },
+  {
+   "kind": "plant",
+   "name": "Large plant",
+   "words": "green pot",
+   "group": "Decoration",
+   "place": "floor",
+   "size": [
+    0.75,
+    1.1,
+    0.75
+   ],
+   "color": "#5f7a45"
+  },
+  {
+   "kind": "basket",
+   "name": "Basket",
+   "words": "storage",
+   "group": "Decoration",
+   "place": "floor",
+   "size": [
+    0.46,
+    0.4,
+    0.42
+   ],
+   "color": "#c9a27e"
+  },
+  {
+   "kind": "art",
+   "name": "Framed print",
+   "words": "art painting frame poster picture",
+   "group": "Decoration",
+   "place": "on a wall",
+   "size": [
+    0.95,
+    1.16,
+    0.05
+   ],
+   "color": "#9e3b3f",
+   "colour": true
+  },
+  {
+   "kind": "downspot",
+   "name": "Ceiling spot",
+   "words": "lamp downlight recessed small round",
+   "group": "Lighting",
+   "place": "on the ceiling",
+   "size": [
+    0.09,
+    0.03,
+    0.09
+   ],
+   "color": "#f4f1ec",
+   "colour": true,
+   "lamp": true
+  },
+  {
+   "kind": "flushlight",
+   "name": "Round ceiling light",
+   "words": "lamp flush bathroom kitchen hallway",
+   "group": "Lighting",
+   "place": "on the ceiling",
+   "size": [
+    0.42,
+    0.1,
+    0.42
+   ],
+   "color": "#f4f1ec",
+   "colour": true,
+   "lamp": true
+  },
+  {
+   "kind": "panellight",
+   "name": "Light panel",
+   "words": "lamp ceiling office flat square led",
+   "group": "Lighting",
+   "place": "on the ceiling",
+   "size": [
+    0.6,
+    0.02,
+    0.6
+   ],
+   "color": "#f4f1ec",
+   "colour": true,
+   "lamp": true
+  },
+  {
+   "kind": "tracklight",
+   "name": "Track with three spots",
+   "words": "lamp ceiling rail spotlight shop gallery",
+   "group": "Lighting",
+   "place": "on the ceiling",
+   "size": [
+    1.3,
+    0.2,
+    0.12
+   ],
+   "color": "#1d1b1c",
+   "colour": true,
+   "lamp": true
+  },
+  {
+   "kind": "ledstrip",
+   "name": "LED strip",
+   "words": "lamp light line shelf wall headboard",
+   "group": "Lighting",
+   "place": "on a wall",
+   "size": [
+    1.2,
+    0.02,
+    0.02
+   ],
+   "color": "#e9e6e1",
+   "lamp": true
+  }
+ ]
+}

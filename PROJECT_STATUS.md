@@ -95,9 +95,26 @@ The pictures also got better: oak with richer grain, a marble slab with angular 
 - Blender 5.3 as a Python module needs Python 3.13 and is not available for Intel Macs.
 - Pictures wait in one line per server.
 
+## Done: phase 5, designing in words
+
+| Prompt | State |
+|---|---|
+| 17 AI service | Claude answers only with nine checked commands (finish, add, move, change, replace, remove, light, trim, resize). Unknown names, ids, sizes and extra fields are refused and sent back for correction |
+| 18 Chat panel | The Ask tab: conversation, suggestions, what is selected, waiting and stop, clear errors, ideas for what to do next |
+| 19 Words to changes | Several changes from one message, shown as a list. Removing, replacing and resizing ask first. Unclear requests get a question back |
+| 20 Undo | One message is one undo step; each change in it can also be switched off and on again |
+
+### Limits of the assistant
+
+- **Never tried with the real AI**, because there is no key here. Tests use a stand-in that answers like Claude, so the quality of real answers is unknown.
+- Without a key it runs in simple mode: a fixed set of words in English, no real understanding.
+- A single change can be switched off only until the design is changed in another way. Normal undo always works.
+- The conversation lasts until the page is closed. The changes are saved.
+- It cannot add rooms, doors or windows, or read pictures yet (phase 6).
+
 ## Checked
 
-- 50 server tests, 53 website tests and 14 browser tests pass (the browser tests cover phases 1 to 4). Type check, lint and formatting pass.
+- 72 server tests, 62 website tests and 16 browser tests pass (the browser tests cover phases 1 to 5). Type check, lint and formatting pass.
 - The browser test of the Render panel uses a stand-in for Blender. Real Cycles pictures were made separately, through the app's own server: the oak room at 1920x1080 High (about 9 minutes on 4 processor cores), the blue room at 1920x1080 High (about 6 minutes) and at 1500x1500 High (under 2 minutes).
 - The six pictures on the front page are Cycles renders of rooms made with this app.
 - Compared with the oak and marble target picture, ours still falls short: the garden and house look computer-made, the bedding has less detail than real linen, the flowers are small, and the room has fewer small things in it.
@@ -107,7 +124,7 @@ The pictures also got better: oak with richer grain, a marble slab with angular 
 
 - Walls are straight. Rooms have flat ceilings and there are no roofs.
 - Stairs are drawn with simple rules and are not a check against building rules.
-- No AI features yet (phases 5 and 6). The website lists them as being built.
+- Reference pictures are not built yet (phase 6). The website lists them as being built.
 - No password reset or profile page (prompt 31).
 - Two browser tabs editing one project: the last save wins (prompts 32, 33).
 - Lists show up to 100 items; search finds the rest.
@@ -118,4 +135,4 @@ The pictures also got better: oak with richer grain, a marble slab with angular 
 
 ## Next
 
-Phase 5: the AI. Strict scene commands, a chat beside the design, changes of several steps, and undo for each AI change.
+Phase 6: reference pictures. Upload, private storage, analysis with a confidence for each finding, a proposal fitted to the real room, and a design from a brief.

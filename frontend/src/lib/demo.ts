@@ -103,6 +103,11 @@ export function demoApi(fail: (status: number, message: string) => Error): typeo
       store.designs = store.designs.filter((d) => d.id !== id)
       keep()
     },
+    // the preview asks Claude itself, see assistant.ts
+    assistant: async () => ({ ai: false }),
+    ask: async () => {
+      throw fail(503, 'This server has no AI.')
+    },
     renderEngine: async () => ({ cycles: false }),
     renders: async (id) =>
       [...pictures.values()]
