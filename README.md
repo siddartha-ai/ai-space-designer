@@ -32,7 +32,9 @@ If your `python3` is another version, put `PYTHON=/path/to/python3.13` in front.
 
 The Ask tab beside a design changes it from your own words. Without a key it runs in simple mode, which knows floors, walls, ceilings, light, furniture and a few styles. For full answers, make a key at https://platform.claude.com, put it in `backend/.env` as `ANTHROPIC_API_KEY`, and start the app again. The key stays on the server. Requests are billed to that account. The model (Claude Opus 5.6) needs an account that allows Anthropic to keep requests for 30 days.
 
-What is sent: the message, the last few messages, and a summary of the open design (sizes, finishes, furniture). Your name, email address and the project title are not sent.
+The same key lets the Photos tab read pictures and the New project page design from a description. Without it, pictures give only their colours.
+
+What is sent: the message, the last few messages, and a summary of the open design (sizes, finishes, furniture); for a picture, the picture itself without its hidden data. Your name, email address and the project title are not sent.
 
 ## Tests
 
