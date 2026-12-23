@@ -17,6 +17,7 @@ from app.schemas.api import (
     ProjectPage,
     ProjectPatch,
 )
+from app.schemas.budget import Budget
 
 router = APIRouter(tags=["projects"])
 Search = Annotated[str, Query(max_length=120)]
@@ -112,6 +113,18 @@ def update_project(
     project.updated_at = datetime.now(UTC)
     db.commit()
     return ProjectOut.model_validate(project)
+
+
+@router.get("/projects/{project_id}/budget")
+def get_budget(project_id: uuid.UUID, user: CurrentUser, db: Db) -> Budget:
+    return Budget.model_validate(own_project(db, user, project_id).budget or {})
+
+
+@router.put("/projects/{project_id}/budget")
+def save_budget(project_id: uuid.UUID, body: Budget, user: CurrentUser, db: Db) -> Budget:
+    own_project(db, user, project_id).budget = body.model_dump()
+    db.commit()
+    return body
 
 
 @router.delete("/projects/{project_id}", status_code=204)
