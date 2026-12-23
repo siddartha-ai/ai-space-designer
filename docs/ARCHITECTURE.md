@@ -53,6 +53,7 @@ One JSON document describes a design. The 3D view, plan, quantities, exports and
 | `presence` | when somebody last had a project open |
 | `versions` | how a project looked before, kept by itself, the newest 40 |
 | `talks` | requests to the assistant and what they changed |
+| `attempts` | tries at things that are limited, as hashes, until they no longer count |
 | `password_resets` | SHA-256 of the token in the email, user, expiry |
 | `designs` | a named copy of a project's scene |
 | `renders` | pictures of a project: settings, state, progress and the finished file. Also the queue |
@@ -120,18 +121,32 @@ Whole designs: `design.md` asks for a `Plan` (size, rooms, finishes, windows, fu
 - The read-only link gives the name, the scene and the owner's name, never prices, pictures or addresses.
 - Asking for a new password always gets the same answer, so nobody learns who has an account. The token stands after the `#`, so browsers do not send it to servers or other sites.
 - Strict input schemas with size limits; database access only through SQLAlchemy.
-- Login attempts and password links are limited per address and email. The counter is in memory, so running several server processes needs a shared store (phase 10).
+- Tries are counted in the `attempts` table, so all server processes count together: logging in, new accounts, password links, and requests to the AI (per person in ten minutes and a day, and for everybody in a day, because each costs money). Only hashes of the email and address are stored.
+- A file is read only after the login was checked. Passwords are hashed four at a time in each process, because each takes 64 MB for a moment.
+- One person keeps at most 300 projects and 2 GB of pictures. Queries stop after 30 seconds.
+- `deploy/Caddyfile` sends a Content-Security-Policy that allows no scripts from elsewhere, and no page of another site may frame the app. The browser tests run against it.
+- The login cookie is https-only as soon as the site's address is https.
+- The log holds patterns of addresses, never the secret part of links, searches or emails.
+- The containers run without root rights where the image allows it, with a read-only file system, and the database cannot be reached from outside.
+
+What the AI could be talked into: text in a request, a design's names or a picture may contain instructions. The worst that can come of it is a wrong list of the nine commands, checked twice, shown to the person, and undone with one press. The AI has no tools, no secrets in its instructions and no way to other projects. It can still be talked into odd replies, which are shown as plain text.
+
+What remains: see "Limits of running it" in `PROJECT_STATUS.md`.
 
 ## Main decisions
 
 - **Cookies rather than tokens in browser storage:** scripts on the page cannot read them.
 - **React Three Fiber drawing on demand:** a still room uses almost no power.
-- **3D code loads separately,** so forms and lists open without it.
-- **Deleting hides a project** so it can be undone. Closing the account removes everything for good.
+- **3D code loads separately,** so forms and lists open without it. `engine/paint.ts` colours finishes without three.js for that reason, and a browser test watches the size.
+- **Deleting hides a project** so it can be undone. After 30 days it is really gone (`services/tidy.py`, which runs when somebody logs in). Closing the account removes everything for good.
 
 ## Phases
 
 The order follows the 40-prompt plan; see `PROJECT_STATUS.md` for progress.
+
+## Running on a server
+
+See `docs/DEPLOY.md`. `backend/Dockerfile` makes the API with or without Blender, `frontend/Dockerfile` the website inside Caddy, and `deploy/compose.yml` puts them together with PostgreSQL and a nightly backup. `backend/requirements.lock` fixes the exact version of every Python package, with its checksum; make it again with the command in its first lines after changing `pyproject.toml`. The API runs as several processes that share the database and the render queue; a database lock makes sure that only one picture is rendered at a time.
 
 ## How people work together
 

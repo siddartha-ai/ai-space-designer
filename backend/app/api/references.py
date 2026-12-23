@@ -11,6 +11,7 @@ from app.api.renders import Raw
 from app.models.tables import Reference, User
 from app.schemas.looks import ReferenceOut, Subject
 from app.services import assistant, pictures
+from app.services.quota import room_left
 
 router = APIRouter(tags=["references"])
 MOST_KEPT = 40
@@ -49,6 +50,7 @@ def add_reference(
     kept = select(func.count()).select_from(Reference).where(Reference.project_id == project.id)
     if (db.scalar(kept) or 0) >= MOST_KEPT:
         raise HTTPException(409, f"A project keeps {MOST_KEPT} pictures. Remove some first.")
+    room_left(db, project.owner_id)
     try:
         picture, width, height = pictures.take_in(data)
     except ValueError as e:
@@ -82,8 +84,7 @@ def read_reference(reference_id: uuid.UUID, user: CurrentUser, db: Db) -> Refere
     """Lets the AI look at the picture. What it saw is kept, so it is asked only once."""
     reference = _find(db, user, reference_id)
     picture, subject = reference.picture, reference.subject
-    db.commit()  # an answer can take a while: do not hold on to the database
-    allow(user)
+    allow(db, user)
     try:
         reading = assistant.look_at(picture, subject)
     except assistant.AssistantError as e:

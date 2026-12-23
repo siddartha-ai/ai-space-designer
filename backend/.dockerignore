@@ -1,0 +1,8 @@
+*
+!app
+!alembic
+!alembic.ini
+!render/*.py
+!render/requirements.txt
+!requirements.lock
+**/__pycache__

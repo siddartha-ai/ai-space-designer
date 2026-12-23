@@ -179,9 +179,28 @@ The pictures also got better: oak with richer grain, a marble slab with angular 
 - The history belongs to the design. Prices and pictures are not in it.
 - The preview inside Claude has no server, so sharing and accounts are explained there but do not work.
 
+## Done: phase 10, testing, security and hosting
+
+| Prompt | State |
+|---|---|
+| 34 Testing | One browser test goes the whole way: sign up, a room of a given size, furniture, floor, own picture, a change in words, log out and in again, plan and 3D file. It runs against the development app and against the server containers |
+| 35 Speed | Pages without a 3D view load half as much program code as before (340 KB instead of 729 KB, 112 KB over the wire). Lists ask the database a fixed number of questions, however long they are |
+| 35 Security | Found and fixed: a stranger could make the server read an 80 MB file before being turned away; limits on logins were counted separately in each server process; nothing limited new accounts, how much one person keeps, or what the AI may cost in a day; deleted projects were never really removed. New: strict rules on what pages may load, logs without secrets, https-only cookies as soon as the site is on https. No known faults in the packages used (npm audit and pip-audit, 23 December 2026) and no secrets in the history |
+| 36 Hosting | Containers for the website, API and database, with or without Blender; https by itself; a backup every night, and restoring; health check; instructions in `docs/DEPLOY.md`. `npm run test:deploy` tries all of it from nothing |
+
+### Limits of running it
+
+- **It has never run on a real server with a real domain name.** The certificate was tried only with Caddy's own for `localhost`.
+- A test with 40 people at once, each saving a design with 300 pieces, had no errors and a typical answer in under 0.2 seconds, on 4 processor cores. Larger crowds were not tried. One server only.
+- Nobody from outside has looked at the security. Before many people use it, that is worth paying for.
+- Email addresses are not confirmed, so somebody can sign up with an address that is not theirs.
+- Blender opens files that people send. It runs without root rights and without the database's address, but in the same container as the API.
+- Backups stay on the same server until somebody copies them elsewhere, and are not encrypted.
+- Most component behaviour is tested through the browser and not with separate component tests.
+
 ## Checked
 
-- 133 server tests, 109 website tests and 28 browser tests pass (the browser tests cover phases 1 to 9). Type check, lint and formatting pass.
+- 147 server tests, 109 website tests and 30 browser tests pass (the browser tests cover phases 1 to 10). Type check, lint and formatting pass.
 - Downloads were opened again: PDFs with pdf-lib and looked at as pictures, also with a Hindi name and ₹; the GLB of a two-floor house in Blender, at its right size.
 - The browser test of the Render panel uses a stand-in for Blender. Real Cycles pictures were made separately, through the app's own server: the oak room at 1920x1080 High (about 9 minutes on 4 processor cores), the blue room at 1920x1080 High (about 6 minutes) and at 1500x1500 High (under 2 minutes).
 - The six pictures on the front page are Cycles renders of rooms made with this app.
@@ -194,10 +213,10 @@ The pictures also got better: oak with richer grain, a marble slab with angular 
 - Stairs are drawn with simple rules and are not a check against building rules.
 - Lists show up to 100 items; search finds the rest.
 - Prices are not decided; the pricing section says so.
-- Runs on your own computer only; hosting is phase 10. Not checked for production use.
+- Ready to be put on a server, but not on one yet.
 - Designs with more than 30 pieces of furniture in view are drawn with simpler shapes from outside, to stay smooth. Pictures keep full detail.
 - 3D speed was checked only with software rendering, not on a real graphics card.
 
 ## Next
 
-Phase 10: testing, performance and security, and getting it ready to host.
+The advanced prompts, 37 to 40: recommendations, changing the style of a room, comparing alternatives, and building intelligence.
