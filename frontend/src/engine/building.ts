@@ -27,7 +27,7 @@ import {
   type Scene,
   type SceneObject,
 } from './scene'
-import { called, has, roleOf, spaceOf, stands, useOf } from './use'
+import { called, has, roleOf, spaceOf, stands, purposeOf } from './use'
 import { clear, passable, walkable } from './walk'
 
 export const NOT_A_RULING =
@@ -305,10 +305,10 @@ function connections(s: Scene, category: Category, ways: Map<string, Way[]>, out
       fix: { name: 'Add a door', make: (x) => addDoor(x, r.id) },
     })
   // private rooms should not be a passage
-  for (const r of s.rooms.filter((x) => useOf(s, x, category) === 'bedroom')) {
+  for (const r of s.rooms.filter((x) => purposeOf(s, x, category) === 'bedroom')) {
     const other = arrive(new Set([r.id])),
       behind = s.rooms.filter(
-        (x) => x.id !== r.id && reached.has(x.id) && !other.has(x.id) && useOf(s, x, category) !== 'wet',
+        (x) => x.id !== r.id && reached.has(x.id) && !other.has(x.id) && purposeOf(s, x, category) !== 'wet',
       )
     if (behind.length)
       out.push({
@@ -320,9 +320,9 @@ function connections(s: Scene, category: Category, ways: Map<string, Way[]>, out
         why: 'Whoever sleeps there has no quiet. A hallway, or a door to another room, keeps it private.',
       })
   }
-  for (const r of s.rooms.filter((x) => useOf(s, x, category) === 'wet'))
+  for (const r of s.rooms.filter((x) => purposeOf(s, x, category) === 'wet'))
     for (const w of open(r))
-      if (w.next && ['kitchen', 'eating'].includes(useOf(s, w.next, category)))
+      if (w.next && ['kitchen', 'eating'].includes(purposeOf(s, w.next, category)))
         out.push({
           id: `wet|${w.id}`,
           topic: 'rooms',
@@ -409,7 +409,7 @@ export function covering(s: Scene, room: Room): { o: SceneObject; window: string
 }
 
 function inRoom(s: Scene, category: Category, room: Room, ways: Way[], out: Finding[]) {
-  const use = useOf(s, room, category),
+  const use = purposeOf(s, room, category),
     here = s.objects.filter((o) => o.room_id === room.id),
     solid = here.filter(stands),
     m2 = area(room.points),

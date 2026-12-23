@@ -9,7 +9,7 @@ import { CATEGORY_KEYS, KINDS, type Category, type Kind, type Scene, type SceneO
 import { SHOWROOMS } from './showrooms'
 import { buildScene, starterScene } from './starters'
 import { ALL_PARTS, clashes, restyle, STYLE_KEYS, STYLES } from './styles'
-import { stands, useOf } from './use'
+import { stands, purposeOf } from './use'
 
 const bare = (s: Scene): Scene => ({ ...s, objects: [] }),
   first = (s: Scene) => s.rooms[0].id,
@@ -54,7 +54,7 @@ test('ten styles keep the building, the pieces and what is locked', () => {
         // it stays where it was: a bedside table may give way to a wider bed
         expect(Math.hypot(o.x - was.x, o.z - was.z)).toBeLessThan(0.8)
       }
-      expect(useOf(scene, room, c)).toBe(useOf(from, from.rooms[0], c))
+      expect(purposeOf(scene, room, c)).toBe(purposeOf(from, from.rooms[0], c))
     }
   const s = starterScene('room'),
     only = restyle(s, [first(s)], 'japandi', { surfaces: true, colours: false, furniture: false, light: false }).scene

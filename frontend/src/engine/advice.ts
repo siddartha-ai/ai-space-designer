@@ -21,7 +21,7 @@ import {
   type Surface,
 } from './scene'
 import { clashes } from './styles'
-import { called, has, roleOf, spaceOf, stands, useOf } from './use'
+import { called, has, roleOf, spaceOf, stands, purposeOf } from './use'
 
 export const SUBJECTS = {
   placement: 'Furniture placement',
@@ -102,7 +102,7 @@ export function advise(s: Scene, roomId: string, category: Category): Advice[] {
   const room = s.rooms.find((r) => r.id === roomId)
   if (!room) return []
   const out: Advice[] = [],
-    use = useOf(s, room, category),
+    use = purposeOf(s, room, category),
     here = s.objects.filter((o) => o.room_id === roomId),
     solid = here.filter(stands),
     loose = solid.filter((o) => !o.locked),
