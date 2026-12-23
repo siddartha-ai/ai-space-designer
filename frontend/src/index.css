@@ -1,0 +1,74 @@
+@import 'tailwindcss';
+@import '@fontsource-variable/familjen-grotesk';
+
+@theme {
+  --font-sans: 'Familjen Grotesk Variable', system-ui, sans-serif;
+  --color-wine: #6d1a29;
+  --color-wine-deep: #4c101b;
+  --color-ink: #2a0d12;
+  --color-mute: #74494e;
+  --color-line: #e2cbc7;
+  --color-blush: #f6e6e3;
+  --color-coral: #ff8a6b;
+}
+
+@layer base {
+  html {
+    scroll-behavior: smooth;
+  }
+  body {
+    @apply bg-white font-sans text-ink antialiased;
+  }
+  h1,
+  h2,
+  h3 {
+    @apply font-semibold tracking-tight text-balance;
+  }
+  button,
+  [role='button'],
+  summary {
+    cursor: pointer;
+  }
+  :focus-visible {
+    outline: 3px solid var(--color-coral);
+    outline-offset: 2px;
+  }
+  dialog::backdrop {
+    background: rgb(42 13 18 / 0.55);
+  }
+  @media (prefers-reduced-motion: reduce) {
+    html {
+      scroll-behavior: auto;
+    }
+    *,
+    ::before,
+    ::after {
+      animation: none !important;
+      transition: none !important;
+    }
+  }
+}
+
+@layer components {
+  .btn,
+  .btn-main,
+  .btn-line,
+  .btn-coral {
+    @apply inline-flex min-h-11 items-center justify-center gap-2 rounded-lg px-5 font-medium transition-colors disabled:cursor-default disabled:opacity-50;
+  }
+  .btn-main {
+    @apply bg-wine text-white hover:bg-wine-deep;
+  }
+  .btn-line {
+    @apply border border-line bg-white hover:bg-blush;
+  }
+  .btn-coral {
+    @apply bg-coral text-ink hover:bg-white;
+  }
+  .field {
+    @apply h-12 w-full rounded-lg border border-line bg-white px-3 text-base placeholder:text-mute/70;
+  }
+  .wrap {
+    @apply mx-auto w-full max-w-[1280px] px-5 sm:px-8;
+  }
+}

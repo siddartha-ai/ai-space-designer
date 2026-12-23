@@ -1,0 +1,92 @@
+import { lazy, Suspense, useEffect, type ReactNode } from 'react'
+import { BrowserRouter, Link, MemoryRouter, Navigate, Route, Routes, useLocation } from 'react-router'
+import { ErrorBoundary } from './components/ErrorBoundary'
+import { STATIC } from './lib/env'
+import AuthPage from './pages/AuthPage'
+import Landing from './pages/Landing'
+import { useAuth } from './stores/auth'
+
+const Dashboard = lazy(() => import('./pages/Dashboard'))
+const ProjectPage = lazy(() => import('./pages/ProjectPage'))
+const RenderPage = import.meta.env.DEV ? lazy(() => import('./pages/RenderPage')) : null
+const Router = STATIC ? MemoryRouter : BrowserRouter
+const Message = ({ title, children }: { title: string; children: ReactNode }) => (
+  <main className="grid min-h-screen place-items-center p-6 text-center">
+    <div>
+      <h1 className="mb-3 text-3xl">{title}</h1>
+      {children}
+    </div>
+  </main>
+)
+
+function Private({ children }: { children: ReactNode }) {
+  const { user, status, check } = useAuth(),
+    at = useLocation()
+  if (status === 'loading') return <p className="py-24 text-center text-mute">Loading…</p>
+  if (status === 'offline')
+    return (
+      <Message title="The server cannot be reached">
+        <p className="mb-6 text-mute">Your projects are safe. Try again in a moment.</p>
+        <button className="btn-main" onClick={check}>
+          Try again
+        </button>
+      </Message>
+    )
+  if (!user) return <Navigate to={`/login?from=${encodeURIComponent(at.pathname + at.search)}`} replace />
+  return children
+}
+function Scroll() {
+  const { pathname } = useLocation()
+  useEffect(() => {
+    window.scrollTo(0, 0) // newer browsers return a promise here, which an effect must not
+  }, [pathname])
+  return null
+}
+
+export default function App() {
+  const check = useAuth((s) => s.check)
+  useEffect(() => {
+    check()
+  }, [check])
+  return (
+    <ErrorBoundary>
+      <Router>
+        <Scroll />
+        <Suspense fallback={<p className="py-24 text-center text-mute">Loading…</p>}>
+          <Routes>
+            <Route path="/" element={<Landing />} />
+            <Route path="/login" element={<AuthPage key="login" mode="login" />} />
+            <Route path="/register" element={<AuthPage key="register" mode="register" />} />
+            <Route
+              path="/app"
+              element={
+                <Private>
+                  <Dashboard />
+                </Private>
+              }
+            />
+            <Route
+              path="/app/projects/:id"
+              element={
+                <Private>
+                  <ProjectPage />
+                </Private>
+              }
+            />
+            {RenderPage && <Route path="/render" element={<RenderPage />} />}
+            <Route
+              path="*"
+              element={
+                <Message title="Page not found">
+                  <Link to="/" className="btn-main mt-3">
+                    Go to the home page
+                  </Link>
+                </Message>
+              }
+            />
+          </Routes>
+        </Suspense>
+      </Router>
+    </ErrorBoundary>
+  )
+}
