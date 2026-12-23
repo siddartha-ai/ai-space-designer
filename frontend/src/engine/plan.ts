@@ -63,7 +63,9 @@ export function footprint(o: SceneObject): Point[] {
     a = (o.rotation * Math.PI) / 180,
     c = Math.cos(a),
     s = Math.sin(a)
-  return rect(w, d).map(([x, z]) => [o.x + x * c + z * s, o.z - x * s + z * c])
+  // things on a wall are held at their back, others at their middle
+  const front = hangs(o.kind) ? d / 2 : 0
+  return rect(w, d).map(([x, z]) => [o.x + x * c + (z + front) * s, o.z - x * s + (z + front) * c])
 }
 export const fitsIn = (points: Point[], o: SceneObject) => {
   const slack = offsetOutline(points, 0.01),
@@ -705,7 +707,9 @@ export function doorways(s: Scene, room: Room): Point[][] {
 }
 /** The best empty place for something in a room: against a wall when it belongs there, otherwise near the middle. */
 function freeSpot(s: Scene, room: Room, o: SceneObject): SceneObject {
-  const around = s.objects.filter((x) => x.room_id === room.id && !offFloor(x.kind)).map(footprint),
+  const around = s.objects
+      .filter((x) => x.room_id === room.id && (!offFloor(x.kind) || (hangs(x.kind) && x.y < 1)))
+      .map(footprint),
     keep = [...around, ...doorways(s, room)]
   const free = (c: SceneObject) =>
     fitsIn(room.points, c) && (offFloor(o.kind) || !keep.some((k) => overlap(k, footprint(c))))

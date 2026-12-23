@@ -57,7 +57,8 @@ export function blueBedroom(): Scene {
       ceiling: surface('paint', '#f2f1ef'),
       trim: { skirting: { height: 0.5, color: deep }, beam: { height: 0.66, depth: 0.1, color: deep } },
     },
-    [],
+    // on the side that is left open when you look from outside
+    [{ wall: 1, offset: 1.75, width: 1.9, height: 1.55, sill: 0.85 }],
     [
       ['postbed', left + 1.2, back + 0.74, { rotation: 90 }],
       ['pinenight', left + 0.36, back + 2.0, { rotation: 90 }],

@@ -153,8 +153,8 @@ def _lawn(dim):
     at = t.nodes.new("ShaderNodeTexCoord")
     mix = t.nodes.new("ShaderNodeValToRGB")
     e = mix.color_ramp.elements
-    e[0].color = (0.05 * dim, 0.1 * dim, 0.012 * dim, 1)
-    e[1].color = (0.17 * dim, 0.25 * dim, 0.04 * dim, 1)
+    e[0].color = (0.05 * dim, 0.08 * dim, 0.018 * dim, 1)
+    e[1].color = (0.15 * dim, 0.185 * dim, 0.05 * dim, 1)
     noise = _node(t, "ShaderNodeTexNoise", Scale=9, Detail=12, Roughness=0.75)
     t.links.new(at.outputs["Object"], noise.inputs[0])
     t.links.new(noise.outputs[0], mix.inputs[0])
