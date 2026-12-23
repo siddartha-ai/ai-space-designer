@@ -5,6 +5,7 @@ os.environ["DATABASE_URL"] = os.environ.get(
     "TEST_DATABASE_URL", "postgresql+psycopg://spaces:spaces@localhost:5432/spaces_test"
 )
 os.environ["ALLOWED_ORIGINS"] = "http://localhost:5173"
+os.environ["MOST_SIGN_UPS"] = "1000"
 
 import pytest  # noqa: E402
 from alembic import command  # noqa: E402
@@ -13,7 +14,6 @@ from fastapi.testclient import TestClient  # noqa: E402
 from sqlalchemy import text  # noqa: E402
 
 from app.core.db import engine  # noqa: E402
-from app.core.security import login_limiter, reset_limiter  # noqa: E402
 from app.main import app  # noqa: E402
 
 
@@ -27,10 +27,8 @@ def schema():
 
 @pytest.fixture(autouse=True)
 def clean():
-    login_limiter.clear()
-    reset_limiter.clear()
     with engine.begin() as c:
-        c.execute(text("TRUNCATE users CASCADE"))
+        c.execute(text("TRUNCATE users, attempts CASCADE"))
 
 
 @pytest.fixture
