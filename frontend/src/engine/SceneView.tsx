@@ -4,6 +4,7 @@ import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useStat
 import * as THREE from 'three'
 import type { OrbitControls as Orbit } from 'three-stdlib'
 import type { Stage } from './exportScene'
+import { setDetail } from './detail'
 import { buildObject, disposeObject } from './furniture'
 import { Lights, SoftShading, Surroundings, type Extent } from './Look'
 import { useQuality } from './quality'
@@ -50,7 +51,7 @@ import {
   PLAIN_LAMP,
 } from './scene'
 import { givesLight, isOn } from './lamps'
-import { finish, type FinishOf } from './textures'
+import { finish, onArrival, type FinishOf } from './textures'
 import {
   COVE,
   coveGeometry,
@@ -71,6 +72,8 @@ export type CameraView = 'cutaway' | 'top' | 'inside'
 const TRIM = '#fbf6f2',
   PLASTER = '#e9e4dd',
   PICK = '#ff8a6b'
+/** Pieces of furniture in one view that are drawn in full detail */
+const MANY = 30
 export const LOW = 1.15 // height walls are cut to when they are lowered
 
 const useGeometry = <T extends object>(make: () => T, deps: unknown[]): T => {
@@ -594,6 +597,24 @@ function turnedDown(g: THREE.BufferGeometry) {
     n.setX(i + 1, a)
   }
   return g
+}
+/** Many pieces of furniture in one view are drawn with simpler shapes. */
+function Detail({ low, of }: { low: boolean; of: unknown }) {
+  const scene = useThree((s) => s.scene),
+    invalidate = useThree((s) => s.invalidate)
+  useEffect(() => {
+    let live = true
+    const run = async () => {
+      if (live && (await setDetail(scene, low)) && live) invalidate()
+    }
+    void run()
+    const stop = onArrival(() => void run())
+    return () => {
+      live = false
+      stop()
+    }
+  }, [scene, low, of, invalidate])
+  return null
 }
 function RoomShell({ room, ...rest }: Shared3D & { room: Room }) {
   const { scene, inside, pick, selected } = rest,
@@ -1124,6 +1145,7 @@ export default function SceneView({
     .filter((r) => level === 'all' || r.level === floor || (up && r.level === standing.level + 1))
     .map((r) => ({ room: r, y: elevation(scene, r.level) }))
   const b = shown.length ? boundsOf(shown.flatMap((r) => worldPoints(r.room))) : { x0: -3, x1: 3, z0: -3, z1: 3 }
+  const crowd = scene.objects.filter((o) => shown.some((r) => r.room.id === o.room_id)).length
   const cut = low && !inside,
     levels = [...new Set(shown.map((r) => r.room.level))]
   const base = shown[0]?.y ?? 0,
@@ -1161,6 +1183,7 @@ export default function SceneView({
       >
         <Surroundings evening={evening} inside={inside} ambient={scene.lighting.ambient ?? 1} />
         <Lights scene={scene} box={box} rooms={shown} evening={evening} inside={inside} base={base} quality={quality} />
+        <Detail low={!inside && !shot && crowd > MANY} of={scene.objects} />
         {quality !== 'draft' && <SoftShading quality={quality} />}
         {onStage && <Report to={onStage} />}
         {edit && <Landing floor={standing ? elevation(scene, standing.level) : base} target={landing} />}
