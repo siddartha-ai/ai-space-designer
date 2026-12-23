@@ -1,9 +1,11 @@
 import * as plan from '../engine/plan'
-import { hangs, KINDS, sizeOf, type Scene, type SceneObject } from '../engine/scene'
+import { givesLight } from '../engine/lamps'
+import { hangs, KINDS, PLAIN_LAMP, sizeOf, type Lamp, type Scene, type SceneObject } from '../engine/scene'
 import { useEditor } from '../stores/editor'
 import { LengthField } from './LengthField'
 import { Thumb } from './Library'
-import { Colour } from './Properties'
+import { Colour } from './Colour'
+import { percent, Slider } from './Slider'
 
 /** Size, turn, colour and place of a piece of furniture. */
 export function ObjectPanel({ o, scene }: { o: SceneObject; scene: Scene }) {
@@ -102,6 +104,43 @@ export function ObjectPanel({ o, scene }: { o: SceneObject; scene: Scene }) {
           />
         </div>
       )}
+      {k.tint && (
+        <details className="rounded-lg border border-line px-3">
+          <summary className="flex min-h-11 items-center">Shine</summary>
+          <div className="space-y-2 pb-3">
+            <Slider
+              label="Roughness"
+              value={o.rough ?? 0.6}
+              min={0.05}
+              max={1}
+              step={0.05}
+              disabled={locked}
+              show={(v) => (o.rough == null && v === 0.6 ? 'Its own' : percent(v))}
+              onDone={(rough) => set({ rough })}
+            />
+            <Slider
+              label="Reflection"
+              value={o.polish ?? 0}
+              min={0}
+              max={1}
+              step={0.05}
+              disabled={locked}
+              show={(v) => (v ? percent(v) : 'None added')}
+              onDone={(polish) => set({ polish })}
+            />
+            {(o.rough != null || !!o.polish) && (
+              <button
+                className="min-h-10 text-wine underline"
+                disabled={locked}
+                onClick={() => set({ rough: null, polish: 0 })}
+              >
+                Back to its own
+              </button>
+            )}
+          </div>
+        </details>
+      )}
+      {givesLight(o.kind) && <LampControls o={o} scene={scene} />}
       <label className="flex min-h-11 items-center gap-3">
         <input
           type="checkbox"
@@ -138,5 +177,52 @@ export function ObjectPanel({ o, scene }: { o: SceneObject; scene: Scene }) {
         freely.
       </p>
     </div>
+  )
+}
+
+/** On or off, how bright and how warm */
+function LampControls({ o, scene }: { o: SceneObject; scene: Scene }) {
+  const { change, commit } = useEditor.getState(),
+    lamp = o.lamp ?? PLAIN_LAMP,
+    off = lamp.on === false || !!o.locked
+  const set = (part: Partial<Lamp>, live = false) =>
+    change(plan.editObject(scene, o.id, { lamp: { ...lamp, ...part } }), live)
+  return (
+    <fieldset className="space-y-3">
+      <legend className="font-medium">Light</legend>
+      <select
+        aria-label="When the lamp is on"
+        className="field mt-1 h-11"
+        disabled={!!o.locked}
+        value={lamp.on === null ? 'auto' : lamp.on ? 'on' : 'off'}
+        onChange={(e) => set({ on: e.target.value === 'auto' ? null : e.target.value === 'on' })}
+      >
+        <option value="auto">On in the evening and at night</option>
+        <option value="on">Always on</option>
+        <option value="off">Off</option>
+      </select>
+      <Slider
+        label="Brightness"
+        value={lamp.level}
+        min={0.1}
+        max={3}
+        step={0.1}
+        disabled={off}
+        show={percent}
+        onMove={(level) => set({ level }, true)}
+        onDone={commit}
+      />
+      <Slider
+        label="Colour of the light"
+        value={lamp.kelvin}
+        min={2000}
+        max={6500}
+        step={100}
+        disabled={off}
+        show={(v) => `${v} K, ${v < 3300 ? 'warm' : v < 4600 ? 'neutral' : 'cool'}`}
+        onMove={(kelvin) => set({ kelvin }, true)}
+        onDone={commit}
+      />
+    </fieldset>
   )
 }

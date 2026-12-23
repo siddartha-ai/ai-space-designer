@@ -35,10 +35,15 @@ class Window(Strict):
     in_: Annotated[V3, Field(alias="in")]
 
 
+Kelvin = Annotated[float, Field(ge=1500, le=10000)]
+
+
 class Lamp(Strict):
     at: V3
     power: Positive
     size: Annotated[float, Field(ge=0.001, le=1)]
+    # left out: the colour of the lamps in the whole picture
+    kelvin: Kelvin | None = None
 
 
 class Strip(Strict):
@@ -47,11 +52,14 @@ class Strip(Strict):
     along: V3
     size: tuple[Positive, Positive]
     power: Positive
+    kelvin: Kelvin | None = None
 
 
 class Spot(Strict):
     at: V3
+    to: V3 = (0, -1, 0)
     power: Positive
+    kelvin: Kelvin | None = None
 
 
 class Light(Strict):
@@ -64,7 +72,7 @@ class Light(Strict):
     lamps: Annotated[list[Lamp], Field(max_length=300)] = []
     strips: Annotated[list[Strip], Field(max_length=300)] = []
     spots: Annotated[list[Spot], Field(max_length=300)] = []
-    lamp_kelvin: Annotated[float, Field(ge=1500, le=10000)] = 2900
+    lamp_kelvin: Kelvin = 2900
     white: Annotated[float, Field(ge=1500, le=20000)] = 6500
     tint: Annotated[float, Field(ge=-100, le=100)] = 10
 

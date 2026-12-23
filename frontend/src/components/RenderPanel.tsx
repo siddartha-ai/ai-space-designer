@@ -8,6 +8,7 @@ import type { Scene } from '../engine/scene'
 import {
   CAMERAS,
   lens,
+  LIGHT_AT,
   LIGHTS,
   setupFor,
   shotFrom,
@@ -80,7 +81,7 @@ export default function RenderPanel({
     [shape, setShape] = useState('wide'),
     [long, setLong] = useState(1920),
     [quality, setQuality] = useState<RenderQuality>('high'),
-    [light, setLight] = useState<LightName>('golden'),
+    [light, setLight] = useState<LightName>(LIGHT_AT[scene.lighting.preset]),
     [warmth, setWarmth] = useState(0),
     [kelvin, setKelvin] = useState(2900),
     [brightness, setBrightness] = useState(0),

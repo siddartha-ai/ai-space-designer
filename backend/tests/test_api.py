@@ -197,7 +197,14 @@ def test_open_one_saved_design(make_user, scene):
 
 def test_trim_and_styles_are_kept(make_user, scene):
     c = make_user()
-    surface = {"material": "oakpanel", "color": "#a07d58", "tile_cm": 0}
+    surface = {
+        "material": "oakpanel",
+        "color": "#a07d58",
+        "tile_cm": 0,
+        "rough": 0.2,
+        "polish": 0.5,
+        "scale": 1.5,
+    }
     scene["rooms"][0] |= {
         "own_walls": {"0": surface},
         "trim": {
@@ -217,3 +224,23 @@ def test_trim_and_styles_are_kept(make_user, scene):
     scene["rooms"][0]["own_walls"] = {"9": surface}
     body = {"name": "x", "category": "room", "scene": scene}
     assert c.post("/api/projects", json=body).status_code == 422
+
+
+def test_lamps_and_light_are_kept(make_user, scene):
+    c = make_user()
+    lamp = {"on": True, "level": 1.5, "kelvin": 4000}
+    light = {"preset": "golden", "sun": 0.5, "ambient": 1.2, "turn": 90, "height": 20}
+    scene["objects"][0] |= {"kind": "ledstrip", "lamp": lamp, "rough": 0.3, "polish": 0.4}
+    scene["lighting"] = light
+    kept = new(c, scene)["scene"]
+    assert kept["lighting"] == light
+    assert kept["objects"][0]["lamp"] == lamp
+    assert (kept["objects"][0]["rough"], kept["objects"][0]["polish"]) == (0.3, 0.4)
+    # designs from before lamps could be set still open, with the usual light
+    scene["lighting"] = {"preset": "evening"}
+    del scene["objects"][0]["lamp"]
+    old = new(c, scene)["scene"]
+    assert old["objects"][0]["lamp"] is None and old["lighting"]["sun"] == 1
+    for bad in ({"preset": "noon"}, {"sun": 9}, {"height": 0}):
+        body = {"name": "x", "category": "room", "scene": scene | {"lighting": bad}}
+        assert c.post("/api/projects", json=body).status_code == 422

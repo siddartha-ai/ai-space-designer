@@ -6,7 +6,8 @@ import { EXRLoader } from 'three/examples/jsm/loaders/EXRLoader.js'
 import { FullScreenQuad } from 'three/examples/jsm/postprocessing/Pass.js'
 import { area, boundsOf, worldPoints } from './geometry'
 import type { Quality } from './quality'
-import type { Room } from './scene'
+import { glow, liveLamps, type LitBulb } from './lamps'
+import type { Room, Scene, Time } from './scene'
 import { arrived, onArrival } from './textures'
 
 /* ---------- surroundings ---------- */
@@ -49,7 +50,15 @@ function sky(name: Sky) {
   return p
 }
 /* oxlint-disable react/immutability -- the scene and renderer belong to three.js and are changed in place */
-export function Surroundings({ evening, inside }: { evening: boolean; inside: boolean }) {
+export function Surroundings({
+  evening,
+  inside,
+  ambient = 1,
+}: {
+  evening: boolean
+  inside: boolean
+  ambient?: number
+}) {
   const scene = useThree((s) => s.scene),
     gl = useThree((s) => s.gl),
     invalidate = useThree((s) => s.invalidate)
@@ -57,9 +66,9 @@ export function Surroundings({ evening, inside }: { evening: boolean; inside: bo
   useLayoutEffect(() => {
     gl.toneMapping = THREE.NeutralToneMapping
     gl.toneMappingExposure = evening ? 1.15 : 1
-    scene.environmentIntensity = evening ? 0.35 : inside ? 0.62 : 0.8
+    scene.environmentIntensity = (evening ? 0.35 : inside ? 0.62 : 0.8) * ambient
     invalidate()
-  }, [gl, scene, evening, inside, invalidate])
+  }, [gl, scene, evening, inside, ambient, invalidate])
   useEffect(() => {
     let live = true
     void sky(evening ? 'evening' : 'day').then((t) => {
@@ -102,7 +111,15 @@ export interface Extent {
   z0: number
   z1: number
 }
+const SUNS: Record<Time, { color: string; power: number; low: number }> = {
+  morning: { color: '#ffe6c6', power: 1.05, low: 0.7 },
+  day: { color: '#fff1dd', power: 1, low: 1 },
+  golden: { color: '#ffc48a', power: 1.15, low: 0.42 },
+  evening: { color: '#8ea6d8', power: 0.35, low: 1 },
+  night: { color: '#7088c0', power: 0.1, low: 1 },
+}
 export function Lights({
+  scene,
   box,
   rooms,
   evening,
@@ -110,6 +127,7 @@ export function Lights({
   base,
   quality,
 }: {
+  scene: Scene
   box: Extent
   rooms: { room: Room; y: number }[]
   evening: boolean
@@ -133,20 +151,34 @@ export function Lights({
     sun.current!.shadow.needsUpdate = true
   })
   // lamps in the biggest rooms; every light costs time on small computers
+  const set = scene.lighting,
+    look = SUNS[set.preset]
+  const placed = liveLamps(scene, new Set(rooms.map((r) => r.room.id)), quality === 'high' ? 12 : 8),
+    own = new Set(placed.map((p) => p.room))
   const lit = evening ? [...rooms].sort((a, b) => area(b.room.points) - area(a.room.points)).slice(0, 8) : []
   // seen from inside, a low sun reaches in through the windows
-  const from = inside ? [-r * 1.1, H + r * 0.55, -r * 0.35] : [-r * 0.6, H + r * 1.3, r * 0.95]
+  let from = inside ? [-r * 1.1, (H + r * 0.55) * look.low, -r * 0.35] : [-r * 0.6, (H + r * 1.3) * look.low, r * 0.95]
+  if (set.turn != null || set.height != null) {
+    const far = Math.hypot(...from),
+      a = set.turn != null ? Math.PI - (set.turn * Math.PI) / 180 : Math.atan2(from[0], from[2]),
+      h = set.height != null ? (set.height * Math.PI) / 180 : Math.asin(from[1] / far)
+    from = [Math.sin(a) * Math.cos(h) * far, Math.sin(h) * far, Math.cos(a) * Math.cos(h) * far]
+  }
   return (
     <>
       <hemisphereLight
-        args={[evening ? '#ffe6cf' : '#ffffff', inside ? '#efe6de' : '#d8cbc2', evening ? 0.45 : inside ? 1.5 : 0.6]}
+        args={[
+          evening ? '#ffe6cf' : '#ffffff',
+          inside ? '#efe6de' : '#d8cbc2',
+          (set.preset === 'night' ? 0.2 : evening ? 0.45 : inside ? 1.5 : 0.6) * (set.ambient ?? 1),
+        ]}
       />
       <directionalLight
         key={map}
         ref={sun}
         castShadow
-        color={evening ? '#8ea6d8' : '#fff1dd'}
-        intensity={evening ? 0.35 : inside ? 5 : 2.6}
+        color={look.color}
+        intensity={(evening ? 1 : inside ? 5 : 2.6) * look.power * (set.sun ?? 1)}
         position={[c[0] + from[0], c[1] + from[1], c[2] + from[2]]}
         shadow-mapSize={[map, map]}
         shadow-bias={-0.0003}
@@ -170,14 +202,60 @@ export function Lights({
             shadow-bias={-0.002}
             shadow-normalBias={0.03}
             color="#ffd3a3"
-            intensity={6 * Math.max(0.6, a / 26)}
+            // where lamps were placed they do most of the work
+            intensity={6 * Math.max(0.6, a / 26) * (own.has(room.id) ? 0.4 : 1) * (set.preset === 'night' ? 0.7 : 1)}
             decay={1.7}
             distance={Math.max(7, Math.sqrt(a) * 2.4)}
             position={[(b.x0 + b.x1) / 2, y + room.height * 0.78, (b.z0 + b.z1) / 2]}
           />
         )
       })}
+      {placed.map((p, i) => (
+        <Bulb key={p.object} lamp={p} shadow={quality === 'high' && i < 3} />
+      ))}
     </>
+  )
+}
+
+/** The light of one lamp that was placed in the room. */
+function Bulb({ lamp: p, shadow }: { lamp: LitBulb; shadow: boolean }) {
+  const color = glow(p.kelvin),
+    aim = useMemo(() => new THREE.Object3D(), []),
+    spot = useRef<THREE.SpotLight>(null)
+  useLayoutEffect(() => {
+    aim.position.set(p.at[0] + p.to[0], p.at[1] + p.to[1], p.at[2] + p.to[2])
+    aim.updateMatrixWorld()
+    if (spot.current) spot.current.target = aim
+  })
+  if (p.kind === 'spot' || (p.kind === 'area' && p.area[1] > 0.1))
+    return (
+      <spotLight
+        ref={spot}
+        key={String(shadow)}
+        castShadow={shadow}
+        shadow-bias={-0.001}
+        shadow-normalBias={0.02}
+        color={color}
+        position={p.at}
+        intensity={p.power * (p.kind === 'spot' ? 1.1 : 0.55)}
+        angle={p.kind === 'spot' ? 0.66 : 1.35}
+        penumbra={0.9}
+        decay={1.8}
+        distance={9}
+      />
+    )
+  return (
+    <pointLight
+      key={String(shadow)}
+      castShadow={shadow}
+      shadow-bias={-0.002}
+      shadow-normalBias={0.03}
+      color={color}
+      position={p.at}
+      intensity={p.power * 0.26}
+      decay={1.7}
+      distance={8}
+    />
   )
 }
 

@@ -82,13 +82,27 @@ function load(name: ModelName | ProductName) {
   return p
 }
 const tinted = new Map<string, THREE.Material>()
-/** The model's own material in the chosen colour. */
-function tint(m: THREE.MeshStandardMaterial, color: string, light?: number) {
-  const key = `${m.uuid}|${color}`
+export interface Sheen {
+  rough?: number | null
+  polish?: number
+}
+/** The model's own material in the chosen colour, and as dull or shiny as chosen. */
+function tint(m: THREE.MeshStandardMaterial, color: string | undefined, light?: number, sheen: Sheen = {}) {
+  const key = [m.uuid, color, sheen.rough, sheen.polish].join('|')
   let t = tinted.get(key) as THREE.MeshPhysicalMaterial | undefined
   if (!t) {
-    t = m.clone() as THREE.MeshPhysicalMaterial
-    if (light) {
+    if (sheen.polish) {
+      t = new THREE.MeshPhysicalMaterial({ clearcoat: sheen.polish, clearcoatRoughness: 0.04 })
+      THREE.MeshStandardMaterial.prototype.copy.call(t, m)
+      t.defines = { STANDARD: '', PHYSICAL: '' }
+    } else t = m.clone() as THREE.MeshPhysicalMaterial
+    if (sheen.rough != null) {
+      t.roughness = sheen.rough
+      t.roughnessMap = null
+    }
+    if (!color) {
+      // keeps its own colour
+    } else if (light) {
       // products: the picture's alpha says where the cloth is, and its light and dark give the weave and the folds
       const dye = { value: new THREE.Color(color) }
       t.userData.dye = { color, light }
@@ -120,6 +134,23 @@ export interface Placed {
   rot?: number
   scale?: number
   color?: string
+  sheen?: Sheen
+  /** Colour of the light in its shade, when it is on */
+  lit?: string
+}
+const glowing = new Map<string, THREE.MeshStandardMaterial>()
+/** A lampshade with light inside. The render server gets the plain one, because it follows the light itself. */
+function lightUp(m: THREE.MeshStandardMaterial, light: string) {
+  const key = `${m.uuid}|${light}`
+  let g = glowing.get(key)
+  if (!g) {
+    g = m.clone()
+    g.emissive.set(light).multiply(m.color)
+    g.emissiveIntensity = 0.9
+    g.userData.plain = m
+    glowing.set(key, g)
+  }
+  return g
 }
 /** A plain block of the right size and colour, for a model that could not be downloaded. */
 function standIn(name: ProductName, x: number, y: number, z: number, rot: number, scale: number) {
@@ -140,7 +171,7 @@ function standIn(name: ProductName, x: number, y: number, z: number, rot: number
 export function addModel(
   to: THREE.Group,
   name: ModelName | ProductName,
-  { x = 0, y = 0, z = 0, rot = 0, scale = 1, color }: Placed = {},
+  { x = 0, y = 0, z = 0, rot = 0, scale = 1, color, sheen, lit }: Placed = {},
 ) {
   const light = isProduct(name) ? (PRODUCTS[name] as { light?: number }).light : undefined
   const put = (source: THREE.Group) => {
@@ -152,11 +183,21 @@ export function addModel(
     g.traverse((o) => {
       const f = o.userData.finish as { matter: 'grain' | 'linen'; color: string } | undefined
       if (f && o instanceof THREE.Mesh)
-        o.material = finish({ material: f.matter, color: (o.userData.dye && color) || f.color, tile_cm: 0 }).material
+        o.material = finish({
+          material: f.matter,
+          color: (o.userData.dye && color) || f.color,
+          tile_cm: 0,
+          ...(o.userData.dye ? sheen : {}),
+        }).material
     })
-    if (color)
+    if (color || sheen?.rough != null || sheen?.polish)
       g.traverse((o) => {
-        if (o instanceof THREE.Mesh && o.material.name === 'tint') o.material = tint(o.material, color, light)
+        if (o instanceof THREE.Mesh && o.material.name === 'tint') o.material = tint(o.material, color, light, sheen)
+      })
+    if (lit)
+      g.traverse((o) => {
+        if (o instanceof THREE.Mesh && /^shade|Lampshade|Emissive/.test(o.material.name))
+          o.material = lightUp(o.material, lit)
       })
     to.add(g)
   }

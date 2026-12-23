@@ -99,5 +99,10 @@
   "shelf",
   "plant",
   "basket",
-  "art"
+  "art",
+  "downspot",
+  "flushlight",
+  "panellight",
+  "tracklight",
+  "ledstrip"
 ]

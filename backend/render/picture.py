@@ -147,6 +147,71 @@ def materials():
                 t.links.new(bevel.outputs[0], normal)
 
 
+LOOSE = re.compile(r"^(duvet|cover|throw|blanket|sheet|mattress|p\d)")
+
+
+def creases(scene):
+    """Loose bedding gets the small creases and uneven weave that the models lack."""
+    done = {}
+    for o in scene.objects:
+        if o.type != "MESH" or not LOOSE.match(o.name):
+            continue
+        for slot in o.material_slots:
+            mat = slot.material
+            if not mat or not shader_of(mat):
+                continue
+            if mat.name not in done:
+                done[mat.name] = _creased(mat.copy())
+            slot.material = done[mat.name]
+
+
+def _creased(mat):
+    t, bsdf = mat.node_tree, shader_of(mat)
+    at = t.nodes.new("ShaderNodeNewGeometry").outputs["Position"]
+
+    def noise(kind, scale, detail, bend, stretch=None):
+        n = node(t, "ShaderNodeTexNoise", Scale=scale, Detail=detail, Distortion=bend)
+        n.noise_type = kind
+        if stretch:
+            m = node(t, "ShaderNodeMapping", Scale=stretch, Rotation=(0.2, 0.1, 0.7))
+            t.links.new(at, m.inputs[0])
+            t.links.new(m.outputs[0], n.inputs["Vector"])
+        else:
+            t.links.new(at, n.inputs["Vector"])
+        return n.outputs[0]
+
+    def bump(height, strength, deep, below=None):
+        b = node(t, "ShaderNodeBump", Strength=strength, Distance=deep)
+        t.links.new(height, b.inputs["Height"])
+        if below:
+            t.links.new(below, b.inputs["Normal"])
+        return b.outputs[0]
+
+    normal = bsdf.inputs["Normal"]
+    was = normal.links[0].from_socket if normal.is_linked else None
+    folds = bump(noise("FBM", 5.5, 3, 1.6, (1, 1.9, 1)), 0.75, 0.05, was)
+    sharp = bump(noise("RIDGED_MULTIFRACTAL", 5, 3, 0.9), 0.3, 0.012, folds)
+    weave = bump(noise("FBM", 420, 2, 0), 0.25, 0.0015, sharp)
+    t.links.new(weave, normal)
+    # threads differ a little in colour
+    colour = bsdf.inputs["Base Color"]
+    mix = node(t, "ShaderNodeMix")
+    mix.data_type, mix.blend_type = "RGBA", "MULTIPLY"
+    mix.inputs["Factor"].default_value = 1
+    socket = {s.identifier: s for s in mix.inputs}
+    if colour.is_linked:
+        t.links.new(colour.links[0].from_socket, socket["A_Color"])
+    else:
+        socket["A_Color"].default_value = colour.default_value
+    tone = node(t, "ShaderNodeMapRange", **{"To Min": 0.78, "To Max": 1.18})
+    t.links.new(noise("FBM", 160, 4, 0, (1, 6, 1)), tone.inputs[0])
+    t.links.new(tone.outputs[0], socket["B_Color"])
+    t.links.new(next(s for s in mix.outputs if s.identifier == "Result_Color"), colour)
+    bsdf.inputs["Sheen Weight"].default_value = 0.2
+    bsdf.inputs["Sheen Roughness"].default_value = 0.4
+    return mat
+
+
 # ---------- light ----------
 def world(scene, light):
     """A plain sky gives the light. The camera sees a brighter or darker one behind the garden."""
@@ -259,7 +324,7 @@ def lights(scene, light, room=None, outside=None):
             "POINT",
             f"lamp{i}",
             p["power"],
-            warm,
+            temperature(p["kelvin"]) if p.get("kelvin") else warm,
             p["at"],
             shadow_soft_size=p.get("size", 0.035),
         )
@@ -269,7 +334,7 @@ def lights(scene, light, room=None, outside=None):
             "AREA",
             f"strip{i}",
             s["power"],
-            warm,
+            temperature(s["kelvin"]) if s.get("kelvin") else warm,
             s["at"],
             shape="RECTANGLE",
             size=s["size"][0],
@@ -285,13 +350,13 @@ def lights(scene, light, room=None, outside=None):
             "SPOT",
             f"spot{i}",
             s["power"],
-            warm,
+            temperature(s["kelvin"]) if s.get("kelvin") else warm,
             s["at"],
             shadow_soft_size=0.025,
             spot_size=math.radians(75),
             spot_blend=0.8,
         )
-        o.rotation_euler = (0, 0, 0)
+        o.rotation_euler = vec(s.get("to", (0, -1, 0))).to_track_quat("-Z", "Y").to_euler()
 
 
 # ---------- camera and picture ----------
@@ -402,6 +467,7 @@ def main(path):
     scene = start()
     bpy.ops.import_scene.gltf(filepath=job["glb"])
     materials()
+    creases(scene)
     light, room, outside = job["light"], None, None
     world(scene, light)
     if light.get("windows"):

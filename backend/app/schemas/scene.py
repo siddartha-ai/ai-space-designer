@@ -10,6 +10,7 @@ Id = Annotated[str, Field(min_length=1, max_length=40, pattern=r"^[A-Za-z0-9_-]+
 Key = Annotated[str, Field(min_length=1, max_length=40, pattern=r"^[a-z0-9-]+$")]
 Colour = Annotated[str, Field(pattern=r"^#[0-9a-f]{6}$")]
 Scale = Annotated[float, Field(ge=0.1, le=10, allow_inf_nan=False)]
+Part = Annotated[float, Field(ge=0, le=1, allow_inf_nan=False)]
 Metres = Annotated[float, Field(ge=-500, le=500, allow_inf_nan=False)]
 
 
@@ -21,6 +22,12 @@ class Surface(Strict):
     material: Key
     color: Colour
     tile_cm: Annotated[float, Field(ge=0, le=300, allow_inf_nan=False)] = 0
+    # 0 is like a mirror, 1 is dull; left out: as the material is
+    rough: Part | None = None
+    # a clear, shiny coat on top
+    polish: Part = 0
+    # size of the pattern, times its usual size
+    scale: Annotated[float, Field(ge=0.2, le=5, allow_inf_nan=False)] = 1
 
 
 class Level(Strict):
@@ -134,6 +141,13 @@ class Stairs(Strict):
     width: Annotated[float, Field(ge=0.6, le=5, allow_inf_nan=False)] = 1
 
 
+class Lamp(Strict):
+    # None: on in the evening and at night
+    on: bool | None = None
+    level: Annotated[float, Field(ge=0, le=3, allow_inf_nan=False)] = 1
+    kelvin: Annotated[float, Field(ge=1800, le=8000, allow_inf_nan=False)] = 2900
+
+
 class SceneObject(Strict):
     id: Id
     kind: Key
@@ -145,11 +159,20 @@ class SceneObject(Strict):
     color: Colour | None = None
     # how much bigger or smaller than its usual size: width, height, depth
     scale: tuple[Scale, Scale, Scale] = (1, 1, 1)
+    rough: Part | None = None
+    polish: Part = 0
+    lamp: Lamp | None = None
     locked: bool = False
 
 
 class Lighting(Strict):
-    preset: Literal["day", "evening"] = "day"
+    preset: Literal["morning", "day", "golden", "evening", "night"] = "day"
+    # strength of the sun and of the light from the sky, times what is usual
+    sun: Annotated[float, Field(ge=0, le=3, allow_inf_nan=False)] = 1
+    ambient: Annotated[float, Field(ge=0, le=3, allow_inf_nan=False)] = 1
+    # where the sun stands: clockwise from the top of the plan, and above the horizon
+    turn: Annotated[float, Field(ge=0, le=360, allow_inf_nan=False)] | None = None
+    height: Annotated[float, Field(ge=3, le=88, allow_inf_nan=False)] | None = None
 
 
 def upgrade(data: Any) -> Any:
