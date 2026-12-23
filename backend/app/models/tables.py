@@ -95,3 +95,20 @@ class Render(Base):
     picture_type: Mapped[str | None] = mapped_column(String(20))
     created_at: Mapped[datetime] = created()
     touched_at: Mapped[datetime] = created()
+
+
+class Reference(Base):
+    """A picture that a person added to a project as an example."""
+
+    __tablename__ = "references"
+    id: Mapped[uuid.UUID] = pk()
+    project_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("projects.id", ondelete="CASCADE"), index=True
+    )
+    name: Mapped[str] = mapped_column(String(120))
+    subject: Mapped[str] = mapped_column(String(20))
+    picture: Mapped[bytes] = mapped_column(LargeBinary, deferred=True)  # always WebP
+    width: Mapped[int]
+    height: Mapped[int]
+    reading: Mapped[dict | None] = mapped_column(JSONB)  # what the AI saw in it
+    created_at: Mapped[datetime] = created()

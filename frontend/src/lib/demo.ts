@@ -1,5 +1,5 @@
 // Stands in for the server in the website-only preview. Work stays in this browser and nowhere else.
-import type { api as Api, Design, Project, Render, User } from './api'
+import type { api as Api, Design, Project, Reference, Render, User } from './api'
 
 const KEY = 'space-designer-preview'
 interface Store {
@@ -23,6 +23,7 @@ const now = () => new Date().toISOString(),
   copy = <T>(v: T): T => structuredClone(v)
 /** Pictures are too big for the browser's small store: they last until the page is closed. */
 const pictures = new Map<string, { render: Render; url?: string }>()
+const examples = new Map<string, { reference: Reference; url: string }>()
 const user: User = { id: 'preview', name: 'Preview', email: '', created_at: now() }
 const has = (name: string, q?: string) => name.toLowerCase().includes((q ?? '').toLowerCase())
 
@@ -108,6 +109,33 @@ export function demoApi(fail: (status: number, message: string) => Error): typeo
     ask: async () => {
       throw fail(503, 'This server has no AI.')
     },
+    plan: async () => {
+      throw fail(503, 'This server has no AI.')
+    },
+    references: async (id) =>
+      [...examples.values()]
+        .map((x) => x.reference)
+        .filter((r) => r.project_id === id)
+        .reverse(),
+    addReference: async (project_id, file, { name, subject }, onPart) => {
+      const picture = await createImageBitmap(file).catch(() => {
+        throw fail(422, 'This file is not a picture that can be read.')
+      })
+      onPart(1)
+      const { width, height } = picture,
+        reference = { id: crypto.randomUUID(), project_id, name, subject, width, height, reading: null, created_at: now() } // prettier-ignore
+      picture.close()
+      examples.set(reference.id, { reference, url: URL.createObjectURL(file) })
+      return reference
+    },
+    deleteReference: async (id) => {
+      URL.revokeObjectURL(examples.get(id)?.url ?? '')
+      examples.delete(id)
+    },
+    readReference: async () => {
+      throw fail(503, 'This server has no AI.')
+    },
+    referenceUrl: (id) => examples.get(id)?.url ?? '',
     renderEngine: async () => ({ cycles: false }),
     renders: async (id) =>
       [...pictures.values()]
