@@ -45,6 +45,12 @@ const BLUR: Record<string, [string, number | undefined]> = {
   some: ['Soft background', 1.8],
   much: ['Very soft background', 0.7],
 }
+/** One press for the size and quality together */
+const PRESETS: [string, string, RenderQuality, number][] = [
+  ['Draft', 'To check light and camera', 'preview', 1280],
+  ['Balanced', 'To show to others', 'high', 1920],
+  ['High quality', 'To print or present', 'ultra', 2560],
+]
 const FLAT: CameraName[] = ['isometric', 'top']
 const OPEN: Render['status'][] = ['waiting', 'queued', 'running']
 const sizeOf = (long: number, aspect: number): [number, number] =>
@@ -147,7 +153,14 @@ export default function RenderPanel({
     if (part.fov) s.fov = part.fov
     setShot(s)
   }
-  const view: CameraView = camera === 'now' ? (onScreen?.view ?? 'inside') : flat ? 'cutaway' : 'inside',
+  const view: CameraView =
+      camera === 'now'
+        ? onScreen?.view === 'walk'
+          ? 'inside'
+          : (onScreen?.view ?? 'inside')
+        : flat
+          ? 'cutaway'
+          : 'inside',
     ground = elevation(scene, at.level)
 
   const start = async () => {
@@ -290,6 +303,7 @@ export default function RenderPanel({
               <a className="btn-main" href={api.pictureUrl(shown.id)} download={`${shown.name}.jpg`}>
                 Download
               </a>
+              <p className="w-full text-sm text-mute">A picture of the idea, not a drawing to build from.</p>
             </div>
           )}
           {listed.length > 0 && (
@@ -323,6 +337,23 @@ export default function RenderPanel({
           }}
         >
           <div className="min-h-0 flex-1 space-y-4 overflow-y-auto px-1 pb-4">
+            <div role="group" aria-label="Ready-made settings" className="grid grid-cols-3 gap-2">
+              {PRESETS.map(([name, text, q, n]) => (
+                <button
+                  type="button"
+                  key={name}
+                  aria-pressed={quality === q && long === n}
+                  onClick={() => {
+                    setQuality(q)
+                    setLong(n)
+                  }}
+                  className="rounded-lg border border-line px-2 py-2 text-left hover:border-wine aria-pressed:border-wine aria-pressed:bg-blush"
+                >
+                  <span className="block font-medium">{name}</span>
+                  <span className="block text-sm leading-snug text-mute">{text}</span>
+                </button>
+              ))}
+            </div>
             <Pick label="Camera" value={camera} set={(v) => frame(v as CameraName)}>
               {Object.entries(CAMERAS)
                 .filter(([k]) => k !== 'now' || onScreen)
