@@ -1,3 +1,4 @@
+import type { Answer } from '../engine/commands'
 import type { Category, Scene } from '../engine/scene'
 import type { Setup } from '../engine/shoot'
 import { demoApi } from './demo'
@@ -53,6 +54,13 @@ export interface RenderAsk {
   quality: RenderQuality
   size: [number, number]
   setup: Setup
+}
+export interface AskBody {
+  message: string
+  history: { by: 'person' | 'assistant'; text: string }[]
+  scene: Scene
+  room?: string
+  picked?: { type: string; id: string; wall?: number }
 }
 export type Sort = 'recent' | 'newest' | 'oldest' | 'name'
 
@@ -132,6 +140,11 @@ const server = {
   design: (id: string, signal?: AbortSignal) =>
     call<Design>('GET', `/designs/${encodeURIComponent(id)}`, undefined, signal),
   deleteDesign: (id: string) => call<void>('DELETE', `/designs/${id}`),
+  /** Whether the server has an AI */
+  assistant: () => call<{ ai: boolean }>('GET', '/assistant'),
+  /** Asks the AI for changes to a design. It changes nothing by itself. */
+  ask: (projectId: string, b: AskBody, signal?: AbortSignal) =>
+    call<Answer>('POST', `/projects/${projectId}/assistant`, b, signal),
   /** Whether the server can make pictures by itself */
   renderEngine: () => call<{ cycles: boolean }>('GET', '/renders/engine'),
   renders: (projectId: string) => call<Render[]>('GET', `/projects/${projectId}/renders`),

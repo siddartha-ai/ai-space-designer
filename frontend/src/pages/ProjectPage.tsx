@@ -1,6 +1,7 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
 import { Link, useParams, useSearchParams } from 'react-router'
 import { AppHeader } from '../components/AppHeader'
+import { ChatPanel } from '../components/ChatPanel'
 import { Dialog } from '../components/Dialog'
 import { Library } from '../components/Library'
 import { PlanEditor, type Tool } from '../components/PlanEditor'
@@ -214,7 +215,7 @@ function Editor() {
     [low, setLow] = useState(scene.rooms.length > 1),
     [measuring, setMeasuring] = useState(false),
     [useGrid, setUseGrid] = useState(true),
-    [side, setSide] = useState<'rooms' | 'furniture'>('rooms')
+    [side, setSide] = useState<'rooms' | 'furniture' | 'ask'>('rooms')
   const [tool, setTool] = useState<Tool>('select'),
     [hint, setHint] = useState(''),
     [reset, setReset] = useState(0),
@@ -396,7 +397,7 @@ function Editor() {
       <main className="grid flex-1 lg:min-h-0 lg:grid-cols-[272px_minmax(0,1fr)_320px]">
         <div className="flex min-h-0 flex-col border-line lg:border-r">
           <div role="group" aria-label="List" className="flex border-b border-line p-1.5">
-            {(['rooms', 'furniture'] as const).map((s) => (
+            {(['rooms', 'furniture', 'ask'] as const).map((s) => (
               <button
                 key={s}
                 aria-pressed={side === s}
@@ -407,7 +408,9 @@ function Editor() {
               </button>
             ))}
           </div>
-          {side === 'rooms' ? (
+          {side === 'ask' ? (
+            <ChatPanel room={stand?.id} />
+          ) : side === 'rooms' ? (
             outline()
           ) : (
             <section aria-label="Furniture library" className="overflow-y-auto p-3">
