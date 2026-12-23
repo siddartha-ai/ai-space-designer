@@ -1,0 +1,73 @@
+import uuid
+from datetime import datetime
+
+from sqlalchemy import DateTime, ForeignKey, Index, String, func, text
+from sqlalchemy.dialects.postgresql import JSONB
+from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
+
+
+class Base(DeclarativeBase):
+    pass
+
+
+def pk() -> Mapped[uuid.UUID]:
+    return mapped_column(primary_key=True, default=uuid.uuid4)
+
+
+def created() -> Mapped[datetime]:
+    return mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class User(Base):
+    __tablename__ = "users"
+    id: Mapped[uuid.UUID] = pk()
+    email: Mapped[str] = mapped_column(String(254), unique=True)  # stored lower case
+    name: Mapped[str] = mapped_column(String(80))
+    password_hash: Mapped[str]
+    created_at: Mapped[datetime] = created()
+
+
+class LoginSession(Base):
+    __tablename__ = "sessions"
+    token_hash: Mapped[str] = mapped_column(String(64), primary_key=True)
+    user_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"), index=True
+    )
+    created_at: Mapped[datetime] = created()
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
+class Project(Base):
+    __tablename__ = "projects"
+    id: Mapped[uuid.UUID] = pk()
+    owner_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"))
+    name: Mapped[str] = mapped_column(String(120))
+    category: Mapped[str] = mapped_column(String(20))
+    scene: Mapped[dict] = mapped_column(JSONB)
+    created_at: Mapped[datetime] = created()
+    updated_at: Mapped[datetime] = created()
+    deleted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    designs: Mapped[list["Design"]] = relationship(back_populates="project", passive_deletes=True)
+
+    __table_args__ = (
+        Index(
+            "ix_projects_owner_recent",
+            "owner_id",
+            "updated_at",
+            postgresql_where=text("deleted_at IS NULL"),
+        ),
+    )
+
+
+class Design(Base):
+    """A named copy of a project's scene, kept as it was when saved."""
+
+    __tablename__ = "designs"
+    id: Mapped[uuid.UUID] = pk()
+    project_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("projects.id", ondelete="CASCADE"), index=True
+    )
+    name: Mapped[str] = mapped_column(String(120))
+    scene: Mapped[dict] = mapped_column(JSONB)
+    created_at: Mapped[datetime] = created()
+    project: Mapped[Project] = relationship(back_populates="designs")
