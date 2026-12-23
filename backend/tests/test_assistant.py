@@ -6,7 +6,6 @@ import pytest
 from pydantic import ValidationError
 
 from app.core.config import get_settings
-from app.core.security import assistant_limiter
 from app.schemas.assistant import CATALOG, Answer
 from app.schemas.scene import Scene
 from app.services import assistant
@@ -68,11 +67,9 @@ def ai(monkeypatch):
     host, port = fake.server.server_address
     monkeypatch.setattr(get_settings(), "anthropic_base_url", f"http://{host}:{port}")
     assistant.client.cache_clear()
-    assistant_limiter.clear()
     yield fake
     fake.server.shutdown()
     assistant.client.cache_clear()
-    assistant_limiter.clear()
 
 
 @pytest.fixture
@@ -142,7 +139,7 @@ def test_who_may_ask(ai, ask, make_user, scene):
     assert ask(message="").status_code == 422
     assert ask(message="x" * 2001).status_code == 422
     assert ai.asked == []
-    for _ in range(assistant_limiter.limit):
+    for _ in range(get_settings().assistant_per_ten_minutes):
         ai.says({"reply": "Hello"})
         assert ask().status_code == 200
     assert ask().status_code == 429

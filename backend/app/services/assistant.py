@@ -8,6 +8,7 @@ from base64 import b64encode
 from collections.abc import Callable
 from functools import lru_cache
 from pathlib import Path
+from threading import BoundedSemaphore
 from typing import TypeVar
 
 import anthropic
@@ -20,6 +21,8 @@ from app.schemas.looks import Brief, Plan, Reading
 log = logging.getLogger("spaces")
 HERE = Path(__file__).parent.parent / "assistant"
 RETRIES = 2
+# Answers take long. More at once would leave no threads for everybody else.
+_lines = BoundedSemaphore(10)
 T = TypeVar("T", bound=BaseModel)
 MOST_OBJECTS = 400
 
@@ -114,6 +117,15 @@ def converse(
     guide: str, messages: list, kind: type[T], fits: Callable[[T], str] = lambda _: ""
 ) -> T:
     """Asks Claude for one JSON object, and asks again when it does not hold up."""
+    if not _lines.acquire(blocking=False):
+        raise AssistantError(503, "The AI is busy. Try again in a minute.")
+    try:
+        return _converse(guide, messages, kind, fits)
+    finally:
+        _lines.release()
+
+
+def _converse(guide: str, messages: list, kind: type[T], fits: Callable[[T], str]) -> T:
     for _ in range(1 + RETRIES):
         try:
             r = client().beta.messages.create(

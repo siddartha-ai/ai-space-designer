@@ -2,7 +2,9 @@ import path from 'node:path'
 import { defineConfig } from '@playwright/test'
 
 // Runs its own copy of the app on other ports, against the test database.
-const site = 'http://localhost:5174'
+// With SITE_URL it visits a server that is already there; scripts/check-deploy.mjs does that.
+const there = process.env.SITE_URL
+const site = there ?? 'http://localhost:5174'
 const python = process.platform === 'win32' ? '.venv\\Scripts\\python.exe' : '.venv/bin/python'
 // a small program that takes the place of Blender; on Windows the browser makes the picture itself
 const RENDER_PYTHON = process.platform === 'win32' ? '' : path.resolve(import.meta.dirname, 'e2e/fake-render.mjs')
@@ -23,25 +25,28 @@ export default defineConfig({
       args: ['--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'],
     },
   },
-  webServer: [
-    {
-      command: `${python} -m alembic upgrade head && ${python} -m uvicorn app.main:app --port 8001`,
-      cwd: '../backend',
-      url: 'http://127.0.0.1:8001/api/health',
-      env: {
-        DATABASE_URL,
-        RENDER_PYTHON,
-        ALLOWED_ORIGINS: site,
-        // phase9.spec.ts catches the email itself
-        SMTP_HOST: '127.0.0.1',
-        SMTP_PORT: '1025',
-        MAIL_FROM: 'hello@example.com',
-      },
-    },
-    {
-      command: 'npx vite build && npx vite preview --port 5174 --strictPort',
-      url: site,
-      env: { API_URL: 'http://127.0.0.1:8001' },
-    },
-  ],
+  webServer: there
+    ? undefined
+    : [
+        {
+          command: `${python} -m alembic upgrade head && ${python} -m uvicorn app.main:app --port 8001`,
+          cwd: '../backend',
+          url: 'http://127.0.0.1:8001/api/health',
+          env: {
+            DATABASE_URL,
+            RENDER_PYTHON,
+            ALLOWED_ORIGINS: site,
+            // phase9.spec.ts catches the email itself
+            SMTP_HOST: '127.0.0.1',
+            SMTP_PORT: '1025',
+            MAIL_FROM: 'hello@example.com',
+            MOST_SIGN_UPS: '1000',
+          },
+        },
+        {
+          command: 'npx vite build && npx vite preview --port 5174 --strictPort',
+          url: site,
+          env: { API_URL: 'http://127.0.0.1:8001' },
+        },
+      ],
 })
