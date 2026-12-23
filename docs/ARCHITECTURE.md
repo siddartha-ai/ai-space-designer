@@ -85,6 +85,7 @@ All under `/api`; live guide at `/api/docs`.
 | `/renders/{id}/model`, `/renders/{id}/picture`, `/renders/{id}/cancel` | PUT; GET and PUT; POST |
 | `/assistant` | GET: whether the AI is set up |
 | `/projects/{id}/assistant` | POST: a request in words, answered with commands |
+| `/projects/{id}/assistant/tips` | POST: tips for one room, each with commands |
 | `/assistant/plan` | POST: a whole design from a description |
 | `/projects/{id}/references` | GET, POST (the picture is the body) |
 | `/references/{id}`, `/references/{id}/picture`, `/references/{id}/reading` | DELETE; GET; POST: read it |
@@ -112,6 +113,14 @@ Text in a request or a picture is treated as data and cannot widen the list of c
 Reference pictures: `services/pictures.py` decodes the file (JPEG, PNG or WebP, whatever its name says), limits its size, and draws it again without metadata; only that copy is stored. `look.md` asks the AI for a `Reading`: finishes and furniture from our catalogue, each with `sure`, `likely` or `guess`. `engine/reading.ts` checks it again and turns the chosen parts into the same commands as the chat, then `engine/arrange.ts` places the furniture for the size, doors and windows of the real room. The editor shows the result as a change in progress, which is saved only when it is kept.
 
 Whole designs: `design.md` asks for a `Plan` (size, rooms, finishes, windows, furniture as a wish list, and what was assumed). The AI gives no coordinates; `engine/brief.ts` builds the rooms and `engine/arrange.ts` places everything, so nothing can overlap or block a door. Without a key `readBrief` makes the plan from known words, and `readColours` reads a picture's colours only.
+
+## Design help (the Ideas tab)
+
+- `engine/advice.ts` makes tips for a room. Each holds the same commands as the chat. `advice.md` asks the AI for more; the server and the browser check each tip by itself, so one bad tip does not lose the others.
+- `engine/styles.ts` holds the ten styles and `restyle`, which swaps a piece only for one with the same role (`engine/use.ts`) that fits.
+- `engine/proposals.ts` makes three designs from different styles, light and arrangements.
+- `engine/building.ts` checks connections, ways through, doors, windows, light and air. It is not a check against building rules, and says so.
+- `components/Trial.tsx` shows any of them as a try-out: open changes are saved first, and the try-out is saved only when it is kept.
 
 ## Security
 

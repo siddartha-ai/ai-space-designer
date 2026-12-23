@@ -1,5 +1,6 @@
 // Finds who answers in the chat, looks at pictures and plans a space: the AI on our server, Claude inside the website-only preview, or the simple reader.
 import { readAnswer, type Answer } from '../engine/commands'
+import { readTips, type Advice } from '../engine/advice'
 import { readBrief, readPlan, type Plan } from '../engine/brief'
 import { readRequest } from '../engine/reader'
 import { readColours, readReading, type Reading } from '../engine/reading'
@@ -147,6 +148,25 @@ export async function planFor(message: string, units: Units, signal: AbortSignal
   } catch (e) {
     console.warn('A plan was refused:', (e as Error).message)
     throw new ApiError(502, 'The AI’s plan could not be used. Try again, or say it another way.')
+  }
+}
+/** Suggestions from the AI for one room. Null: there is no AI. Those that do not work in this design are left out. */
+export async function tipsFor(
+  q: { project: string; scene: Scene; room: string; known: string[] },
+  signal: AbortSignal,
+): Promise<Advice[] | null> {
+  const { project, scene, room } = q,
+    known = q.known.slice(-60).map((k) => k.slice(0, 200))
+  if ((await findMind()) === 'simple') return null
+  const raw = STATIC
+    ? await askPreview(async (p) => p.tips(scene, room, known), signal)
+    : await api.tips(project, { scene, room, known }, signal).catch(noAi)
+  if (raw === null) return null
+  try {
+    return readTips(raw, scene)
+  } catch (e) {
+    console.warn('Tips were refused:', (e as Error).message)
+    throw new ApiError(502, 'The AI’s answer could not be used. Try again in a moment.')
   }
 }
 const recent = (h: Said[]) => h.slice(-12).map((x) => ({ ...x, text: x.text.slice(0, 4000) }))

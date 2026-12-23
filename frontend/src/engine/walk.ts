@@ -55,7 +55,7 @@ export interface Place {
   room: string
 }
 
-const passable = (h: Hole) => h.opening.kind !== 'window' && h.bottom < 0.3 && h.top > 1.7
+export const passable = (h: Hole) => h.opening.kind !== 'window' && h.bottom < 0.3 && h.top > 1.7
 /** What is left of a line of `length` once the doors are taken out */
 function between(length: number, doors: Hole[]): [number, number][] {
   const out: [number, number][] = []

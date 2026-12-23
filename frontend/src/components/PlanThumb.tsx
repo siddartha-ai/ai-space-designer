@@ -3,8 +3,19 @@ import type { Scene } from '../engine/scene'
 import { ObjectMark, Partitions, RoomHoles, StairsMark, WallBand } from './PlanParts'
 
 /** A top-down drawing of one floor, made from the design itself, so it is never out of date. */
-export function PlanThumb({ scene, level = 0, className = '' }: { scene: Scene; level?: number; className?: string }) {
-  const rooms = scene.rooms.filter((r) => r.level === level)
+export function PlanThumb({
+  scene,
+  level = 0,
+  room,
+  className = '',
+}: {
+  scene: Scene
+  level?: number
+  /** Only this room */
+  room?: string
+  className?: string
+}) {
+  const rooms = scene.rooms.filter((r) => (room ? r.id === room : r.level === level))
   const { x0, x1, z0, z1 } = boundsOf((rooms.length ? rooms : scene.rooms).flatMap(worldPoints)),
     pad = Math.max(x1 - x0, z1 - z0) * 0.04 + 0.2
   return (
