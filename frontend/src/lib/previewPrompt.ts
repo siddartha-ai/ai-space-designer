@@ -1,9 +1,10 @@
 // The website-only preview has no server, so it sends the server's own instructions to Claude itself.
+import advice from '../../../backend/app/assistant/advice.md?raw'
 import design from '../../../backend/app/assistant/design.md?raw'
 import instructions from '../../../backend/app/assistant/instructions.md?raw'
 import look from '../../../backend/app/assistant/look.md?raw'
 import { CATALOG } from '../engine/catalog'
-import type { Units } from '../engine/scene'
+import type { Scene, Units } from '../engine/scene'
 import type { Request, Said } from './assistant'
 
 const guide = (text: string) => `${text}\n## The catalogue\n\n${JSON.stringify(CATALOG)}`,
@@ -25,3 +26,9 @@ export function chat(q: Request, history: Said[]) {
     user(`${JSON.stringify({ design: shown, room, picked })}\n\nThe request: ${message}`),
   ]
 }
+
+export const tips = (scene: Scene, room: string, known: string[]) => [
+  user(
+    `${guide(`${instructions}\n${advice}`)}\n\n${JSON.stringify({ design: scene, room })}\n\nThe person has seen these already:\n${known.map((k) => `- ${k}`).join('\n') || '- nothing'}`,
+  ),
+]

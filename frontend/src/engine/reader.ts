@@ -5,6 +5,7 @@ import type { Answer, Command, Part } from './commands'
 import { area, edges } from './geometry'
 import { givesLight } from './lamps'
 import { samples, type Place, type Sample } from './library'
+import { STYLES } from './styles'
 import { KIND_KEYS, KINDS, sizeOf, type Kind, type Room, type Scene, type Selection, type Time } from './scene'
 
 export const COLOURS: Record<string, string> = {
@@ -122,6 +123,26 @@ const LOOKS: Look[] = [
     trim: { cove: true, downlights: true, skirting: '#403d3e' },
     add: { bed: ['abstractart'], other: ['abstractart', 'plant'] },
   },
+  ...(
+    [
+      [/japandi|wabi|zen\b/, 'japandi'],
+      [/\bindian\b/, 'indian'],
+      [/mediterranean|\bgreek\b|tuscan/, 'mediterranean'],
+      [/rustic|farmhouse|chalet|cabin/, 'rustic'],
+      [/art ?deco|gatsby/, 'artdeco'],
+    ] as const
+  ).map(([words, key]): Look => {
+    const y = STYLES[key]
+    return {
+      words,
+      say: y.say,
+      floor: y.floor,
+      walls: y.walls,
+      light: y.light,
+      trim: { cove: y.cove, downlights: y.downlights, skirting: y.skirting },
+      add: { bed: [y.pieces.rug, y.pieces.picture], other: [y.pieces.rug, y.pieces.picture] },
+    }
+  }),
 ]
 
 const FILLER = new Set(
