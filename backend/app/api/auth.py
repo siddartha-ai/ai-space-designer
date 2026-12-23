@@ -1,7 +1,7 @@
 from datetime import UTC, datetime, timedelta
 from typing import Annotated
 
-from fastapi import APIRouter, Cookie, HTTPException, Request, Response
+from fastapi import APIRouter, BackgroundTasks, Cookie, HTTPException, Request, Response
 from sqlalchemy import delete, select
 from sqlalchemy.exc import IntegrityError
 
@@ -11,13 +11,27 @@ from app.core.security import (
     hash_password,
     login_limiter,
     new_token,
+    reset_limiter,
     token_hash,
     verify_password,
 )
-from app.models.tables import LoginSession, User
-from app.schemas.api import LoginIn, RegisterIn, UserOut
+from app.models.tables import LoginSession, PasswordReset, User
+from app.schemas.api import (
+    CloseIn,
+    ForgotIn,
+    ForgotOut,
+    LoginIn,
+    PasswordIn,
+    ProfileIn,
+    RegisterIn,
+    ResetIn,
+    UserOut,
+)
+from app.services import mail
 
 router = APIRouter(prefix="/auth", tags=["auth"])
+Token = Annotated[str | None, Cookie(alias=COOKIE)]
+RESET_LIFE = timedelta(hours=1)
 
 
 def _open_session(db: Db, user: User, response: Response) -> None:
@@ -68,9 +82,7 @@ def login(body: LoginIn, request: Request, db: Db, response: Response) -> UserOu
 
 
 @router.post("/logout", status_code=204)
-def logout(
-    db: Db, response: Response, token: Annotated[str | None, Cookie(alias=COOKIE)] = None
-) -> None:
+def logout(db: Db, response: Response, token: Token = None) -> None:
     if token:
         db.execute(delete(LoginSession).where(LoginSession.token_hash == token_hash(token)))
         db.commit()
@@ -79,4 +91,93 @@ def logout(
 
 @router.get("/me")
 def me(user: CurrentUser) -> UserOut:
+    return UserOut.model_validate(user)
+
+
+@router.patch("/me")
+def change_name(body: ProfileIn, user: CurrentUser, db: Db) -> UserOut:
+    user.name = body.name
+    db.commit()
+    return UserOut.model_validate(user)
+
+
+def _check_password(user: User, password: str) -> None:
+    key = f"own|{user.id}"
+    if login_limiter.blocked(key):
+        raise HTTPException(429, "Too many tries. Wait five minutes and try again.")
+    if not verify_password(password, user.password_hash):
+        login_limiter.hit(key)
+        raise HTTPException(403, "That is not your password.")
+    login_limiter.clear(key)
+
+
+@router.post("/password", status_code=204)
+def change_password(body: PasswordIn, user: CurrentUser, db: Db, token: Token = None) -> None:
+    """Sets a new password and logs out every other device."""
+    _check_password(user, body.current)
+    user.password_hash = hash_password(body.password)
+    db.execute(
+        delete(LoginSession).where(
+            LoginSession.user_id == user.id, LoginSession.token_hash != token_hash(token or "")
+        )
+    )
+    db.execute(delete(PasswordReset).where(PasswordReset.user_id == user.id))
+    db.commit()
+
+
+@router.post("/close", status_code=204)
+def close_account(body: CloseIn, user: CurrentUser, db: Db, response: Response) -> None:
+    """Removes the account with everything in it. This cannot be undone."""
+    _check_password(user, body.password)
+    db.execute(delete(User).where(User.id == user.id))
+    db.commit()
+    response.delete_cookie(COOKIE, path="/api")
+
+
+@router.post("/forgot")
+def forgot(body: ForgotIn, request: Request, db: Db, later: BackgroundTasks) -> ForgotOut:
+    """Sends a link to choose a new password.
+
+    The answer is the same whether or not there is an account."""
+    email = body.email.lower()
+    keys = [f"mail|{email}", f"from|{request.client.host if request.client else '-'}"]
+    if any(reset_limiter.blocked(k) for k in keys):
+        raise HTTPException(429, "Too many tries. Wait an hour and try again.")
+    for k in keys:
+        reset_limiter.hit(k)
+    user, now, token = db.scalar(select(User).where(User.email == email)), datetime.now(UTC), ""
+    db.execute(delete(PasswordReset).where(PasswordReset.expires_at < now))
+    if user:
+        token = new_token()
+        db.execute(delete(PasswordReset).where(PasswordReset.user_id == user.id))
+        db.add(
+            PasswordReset(
+                token_hash=token_hash(token), user_id=user.id, expires_at=now + RESET_LIFE
+            )
+        )
+        # after the #, so that it stays out of logs and is not passed on to other sites
+        link = f"{get_settings().origins[0]}/reset#{token}"
+        later.add_task(mail.send_reset, user.email, user.name, link)
+    db.commit()
+    return ForgotOut(mail=mail.available())
+
+
+@router.post("/reset")
+def reset(body: ResetIn, db: Db, response: Response) -> UserOut:
+    """Sets a new password with the link from the email, and logs out every device."""
+    row = db.scalar(
+        select(PasswordReset)
+        .where(
+            PasswordReset.token_hash == token_hash(body.token),
+            PasswordReset.expires_at > datetime.now(UTC),
+        )
+        .with_for_update()
+    )
+    if not row:
+        raise HTTPException(410, "This link has been used or is too old. Ask for a new one.")
+    user = db.get_one(User, row.user_id)
+    user.password_hash = hash_password(body.password)
+    db.execute(delete(LoginSession).where(LoginSession.user_id == user.id))
+    db.execute(delete(PasswordReset).where(PasswordReset.user_id == user.id))
+    _open_session(db, user, response)
     return UserOut.model_validate(user)

@@ -124,6 +124,13 @@ function Message({ line }: { line: Line }) {
       >
         {line.text}
       </p>
+      {!!line.past?.length && (
+        <ul className="rounded-xl border border-line p-3 text-[15px] text-mute" aria-label="Earlier changes">
+          {line.past.map((t, i) => (
+            <li key={i}>{t}</li>
+          ))}
+        </ul>
+      )}
       {line.edit && <Changes id={line.id} edit={line.edit} />}
     </div>
   )

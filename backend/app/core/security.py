@@ -66,3 +66,4 @@ class RateLimiter:
 
 login_limiter = RateLimiter(limit=8, window=300)
 assistant_limiter = RateLimiter(limit=40, window=600)
+reset_limiter = RateLimiter(limit=5, window=3600)

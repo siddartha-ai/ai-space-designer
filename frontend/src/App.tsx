@@ -10,6 +10,11 @@ const Dashboard = lazy(() => import('./pages/Dashboard'))
 const NewProject = lazy(() => import('./pages/NewProject'))
 const ProjectPage = lazy(() => import('./pages/ProjectPage'))
 const Credits = lazy(() => import('./pages/Credits'))
+const Account = lazy(() => import('./pages/Account'))
+const Forgot = lazy(() => import('./pages/PasswordPages').then((m) => ({ default: m.Forgot })))
+const Reset = lazy(() => import('./pages/PasswordPages').then((m) => ({ default: m.Reset })))
+const SharedPage = lazy(() => import('./pages/SharedPages').then((m) => ({ default: m.SharedPage })))
+const InvitePage = lazy(() => import('./pages/SharedPages').then((m) => ({ default: m.InvitePage })))
 const RenderPage = import.meta.env.DEV ? lazy(() => import('./pages/RenderPage')) : null
 const StudioPage = import.meta.env.DEV ? lazy(() => import('./pages/StudioPage')) : null
 const Router = STATIC ? MemoryRouter : BrowserRouter
@@ -84,6 +89,25 @@ export default function App() {
                 </Private>
               }
             />
+            <Route
+              path="/app/account"
+              element={
+                <Private>
+                  <Account />
+                </Private>
+              }
+            />
+            <Route
+              path="/app/invite/:token"
+              element={
+                <Private>
+                  <InvitePage />
+                </Private>
+              }
+            />
+            <Route path="/s/:token" element={<SharedPage />} />
+            <Route path="/forgot" element={<Forgot />} />
+            <Route path="/reset" element={<Reset />} />
             <Route path="/credits" element={<Credits />} />
             {RenderPage && <Route path="/render" element={<RenderPage />} />}
             {StudioPage && <Route path="/studio" element={<StudioPage />} />}
