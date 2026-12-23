@@ -875,5 +875,129 @@
     "h": 0.916,
     "d": 0.048,
     "color": "#c5c3bf"
+  },
+  "channelbed": {
+    "name": "Channel-tufted bed with throw",
+    "group": "Beds",
+    "words": "double king sleep hotel luxury headboard upholstered linen",
+    "place": "wall",
+    "own": true,
+    "w": 2.42,
+    "h": 1.12,
+    "d": 2.545,
+    "color": "#c9c5be",
+    "tint": 1
+  },
+  "postbed": {
+    "name": "Single bed with turned posts",
+    "group": "Beds",
+    "words": "sleep small child guest wooden pine blanket",
+    "place": "wall",
+    "own": true,
+    "w": 1.274,
+    "h": 1.12,
+    "d": 2.238,
+    "color": "#8fa9c4",
+    "tint": 1
+  },
+  "floatnight": {
+    "name": "Floating bedside cabinet",
+    "group": "Beds",
+    "words": "nightstand oak drawers wall",
+    "place": "hang",
+    "own": true,
+    "w": 0.62,
+    "h": 0.34,
+    "d": 0.403,
+    "color": "#c9a377"
+  },
+  "pinenight": {
+    "name": "Wooden bedside table",
+    "group": "Beds",
+    "words": "nightstand drawers pine",
+    "place": "wall",
+    "own": true,
+    "w": 0.54,
+    "h": 0.55,
+    "d": 0.631,
+    "color": "#b5743c"
+  },
+  "turnlamp": {
+    "name": "Round wooden table lamp",
+    "group": "Lighting",
+    "words": "bedside light blue shade",
+    "place": "floor",
+    "own": true,
+    "w": 0.323,
+    "h": 0.417,
+    "d": 0.323,
+    "color": "#9db8d6"
+  },
+  "brassglobe": {
+    "name": "Brass globe pendant",
+    "group": "Lighting",
+    "words": "ceiling light hanging milk glass",
+    "place": "ceiling",
+    "own": true,
+    "w": 0.253,
+    "h": 1.645,
+    "d": 0.253,
+    "color": "#c08a3e"
+  },
+  "curtain": {
+    "name": "Curtain",
+    "group": "Decoration",
+    "words": "drape window fabric heavy",
+    "place": "wall",
+    "own": true,
+    "w": 1.12,
+    "h": 2.583,
+    "d": 0.128,
+    "color": "#a79b8e",
+    "tint": 1
+  },
+  "sheer": {
+    "name": "Sheer curtain",
+    "group": "Decoration",
+    "words": "net voile window light",
+    "place": "wall",
+    "own": true,
+    "w": 1.12,
+    "h": 2.583,
+    "d": 0.082,
+    "color": "#f4f1ec"
+  },
+  "slab": {
+    "name": "Marble wall slab",
+    "group": "Decoration",
+    "words": "stone panel feature wall veins",
+    "place": "hang",
+    "own": true,
+    "w": 2.4,
+    "h": 2.6,
+    "d": 0.02,
+    "color": "#e6e2dd"
+  },
+  "floatshelf": {
+    "name": "Floating shelf",
+    "group": "Storage",
+    "words": "wall board white",
+    "place": "hang",
+    "own": true,
+    "w": 1.1,
+    "h": 0.05,
+    "d": 0.24,
+    "color": "#f1eee9"
+  },
+  "frames": {
+    "name": "Three framed prints",
+    "group": "Decoration",
+    "words": "art picture gallery wall poster",
+    "place": "hang",
+    "own": true,
+    "w": 0.91,
+    "h": 0.94,
+    "d": 0.03,
+    "color": "#8c86b3"
   }
 }

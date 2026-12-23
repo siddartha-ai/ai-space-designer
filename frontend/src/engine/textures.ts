@@ -12,9 +12,11 @@ interface Look {
   tiles?: boolean
   relief?: number
   over?: 'own' | 'vein'
+  /** Width of the pictures in pixels, 1024 when left out */
+  px?: number
 }
 /** Finishes used on furniture only */
-export type Matter = 'grain' | 'leather'
+export type Matter = 'grain' | 'leather' | 'linen'
 const LOOKS: Record<MaterialKey | Matter, Look> = {
   marble: { file: 'marble', w: 4, tiles: true, relief: 0.5, over: 'vein' },
   travertine: { file: 'travertine', w: 4, tiles: true },
@@ -26,8 +28,8 @@ const LOOKS: Record<MaterialKey | Matter, Look> = {
   zellige: { file: 'zellige', w: 8, tiles: true, over: 'own' },
   terracotta: { file: 'terracotta', w: 6, tiles: true, over: 'own' },
   checker: { file: 'marble', w: 4, tiles: true, relief: 0.5, over: 'vein' },
-  wood: { file: 'wood', w: 2.2, h: 1.1 },
-  herringbone: { file: 'herringbone', w: 0.96 },
+  wood: { file: 'wood', w: 2.2, h: 1.1, px: 2048 },
+  herringbone: { file: 'herringbone', w: 0.96, px: 2048 },
   concrete: { file: 'concrete', w: 3, relief: 0.6 },
   carpet: { file: 'carpet', w: 0.7 },
   paint: { file: 'paint', w: 1.2, relief: 0.35 },
@@ -35,11 +37,13 @@ const LOOKS: Record<MaterialKey | Matter, Look> = {
   brick: { file: 'brick', w: 0.96, h: 0.9, over: 'own' },
   stone: { file: 'stone', w: 1.8 },
   subway: { file: 'subway', w: 0.8, over: 'own' },
-  panel: { file: 'panel', w: 1.6, h: 2.6 },
+  panel: { file: 'panel', w: 1.6, h: 2.6, px: 2048 },
+  oakpanel: { file: 'oakpanel', w: 2.4, h: 3.4, px: 2048 },
   stripe: { file: 'fabric', w: 0.6, relief: 0.4 },
   fabric: { file: 'fabric', w: 0.45, relief: 0.8 },
   metal: { file: 'metal', w: 1, relief: 0.5 },
-  grain: { file: 'grain', w: 1.3, relief: 0.6 },
+  grain: { file: 'grain', w: 1.3, relief: 0.6, px: 2048 },
+  linen: { file: 'fabric', w: 0.2, relief: 0.35 },
   leather: { file: 'leather', w: 0.6, relief: 0.8 },
 }
 export interface FinishOf {
@@ -77,8 +81,9 @@ function pixels(i: HTMLImageElement, size: number, rows = 1) {
 }
 
 /** Colours a finish. Gives the colour picture, and with `full` the roughness picture too. */
-export async function paint(s: FinishOf, size = 1024, full = true) {
-  const look = LOOKS[s.material]
+export async function paint(s: FinishOf, px = 0, full = true) {
+  const look = LOOKS[s.material],
+    size = px || (look.px ?? 1024)
   const [map, over] = await Promise.all([image(look.file + '-map'), look.over ? image(look.file + '-over') : null])
   if (!map) return null
   const m = pixels(map, size, 2),
@@ -150,6 +155,7 @@ export function finish(s: FinishOf): Finish {
     unit = look.tiles ? (s.tile_cm || 60) / 100 : 1
   const material = new THREE.MeshStandardMaterial({ color: s.color, roughness: 0.6 })
   material.userData.shared = true
+  material.name = s.material
   if (s.material === 'metal') material.metalness = 1
   f = { material, w: look.w * unit, h: (look.h ?? look.w) * unit }
   if (cache.size >= 80) {
@@ -174,3 +180,27 @@ export function finish(s: FinishOf): Finish {
   return f
 }
 export const finishOf = (s: Surface) => finish(s)
+
+/** A picture in its own colours that covers a piece once, such as a marble slab or a rug. */
+export function picture(name: 'slab' | 'georug', rough: number, relief = 0): THREE.MeshStandardMaterial {
+  const key = `picture|${name}`
+  let f = cache.get(key)
+  if (f) return f.material
+  const material = new THREE.MeshStandardMaterial({ color: '#d8d2c8', roughness: rough })
+  material.userData.shared = true
+  material.name = name
+  f = { material, w: 1, h: 1 }
+  cache.set(key, f)
+  void Promise.all([image(name), relief ? image(`${name}-normal`) : null]).then(([p, n]) => {
+    if (!p) return
+    material.color.set('#ffffff')
+    material.map = texture(p, true)
+    if (n) {
+      material.normalMap = texture(n)
+      material.normalScale.setScalar(relief)
+    }
+    material.needsUpdate = true
+    arrived()
+  })
+  return material
+}

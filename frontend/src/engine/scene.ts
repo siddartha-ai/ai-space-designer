@@ -22,7 +22,21 @@ export interface Room {
   floor: Surface
   walls: Surface
   ceiling: Surface
+  /** Walls with a finish of their own, by wall number */
+  own_walls?: Record<string, Surface>
+  trim?: Trim
 }
+/** Joinery and light around the edges of a room. Sizes are metres. */
+export interface Trim {
+  skirting: { height: number; color: string }
+  /** A beam along the top of the walls */
+  beam?: { height: number; depth: number; color: string } | null
+  /** A lowered edge with a hidden strip of light that shines on the ceiling */
+  cove?: boolean
+  downlights?: boolean
+}
+export const PLAIN_TRIM: Trim = { skirting: { height: 0.09, color: '#fbf6f2' } }
+export const wallSurface = (r: Room, wall: number): Surface => r.own_walls?.[wall] ?? r.walls
 export interface Partition {
   id: string
   room_id: string
@@ -45,6 +59,8 @@ export interface Opening {
   style?: OpeningStyle
   /** Colour of the frame, white when left out */
   frame?: string | null
+  /** Height of a bar across a window, from its foot */
+  bar?: number | null
 }
 export interface Stairs {
   id: string
@@ -113,6 +129,7 @@ export const MATERIALS = {
   stone: M('Split stone', '#b5a48e'),
   subway: M('Subway tile', '#f3f1ec'),
   panel: M('Wood panelling', '#8a5a37'),
+  oakpanel: M('Oak wall panels', '#a87a4c'),
   stripe: M('Striped wallpaper', '#c98a7d'),
   fabric: M('Fabric wall covering', '#c9bba8'),
   metal: M('Brushed metal', '#b9b7b4'),
@@ -140,6 +157,7 @@ export const WALLS: MaterialKey[] = [
   'stripe',
   'fabric',
   'panel',
+  'oakpanel',
   'wood',
   'brick',
   'stone',
@@ -181,6 +199,47 @@ interface KindInfo {
 }
 // Pieces put together from several models or built in code. Everything else is a product with a model of its own.
 const SETS = {
+  georug: {
+    name: 'Geometric rug',
+    group: 'Decoration',
+    words: 'carpet mat large beige triangle pattern',
+    place: 'flat',
+    w: 3,
+    h: 0.018,
+    d: 2.2,
+    color: '#cbbfab',
+  },
+  plainrug: {
+    name: 'Plain rug',
+    group: 'Decoration',
+    words: 'carpet mat small bedside',
+    place: 'flat',
+    w: 1.2,
+    h: 0.018,
+    d: 0.7,
+    color: '#b9c4d4',
+    tint: 1,
+  },
+  shelfset: {
+    name: 'Floating shelf with things',
+    group: 'Storage',
+    words: 'wall board white cactus books picture',
+    place: 'hang',
+    w: 1.1,
+    h: 0.4,
+    d: 0.24,
+    color: '#f1eee9',
+  },
+  bedsideset: {
+    name: 'Floating cabinet with flowers',
+    group: 'Beds',
+    words: 'nightstand oak drawers wall books vase',
+    place: 'hang',
+    w: 0.62,
+    h: 0.75,
+    d: 0.4,
+    color: '#c9a377',
+  },
   cafeset: {
     name: 'Cafe table with 2 chairs',
     group: 'Tables',
