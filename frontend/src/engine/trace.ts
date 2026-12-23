@@ -111,18 +111,22 @@ function build(stage: Stage, { light, backdrop }: Setup) {
   const candela = 1 / (4 * Math.PI ** 2),
     warm = tint(light.lamp_kelvin)
   for (const l of light.lamps) {
-    const p = new THREE.PointLight(warm, l.power * candela)
+    const p = new THREE.PointLight(l.kelvin ? tint(l.kelvin) : warm, l.power * candela)
     p.position.set(...l.at)
     scene.add(p)
   }
   for (const s of light.spots) {
-    const p = new THREE.SpotLight(warm, s.power * candela, 0, (37.5 * Math.PI) / 180, 0.8)
+    const p = new THREE.SpotLight(s.kelvin ? tint(s.kelvin) : warm, s.power * candela, 0, (37.5 * Math.PI) / 180, 0.8)
     p.position.set(...s.at)
-    p.target.position.set(s.at[0], s.at[1] - 1, s.at[2])
+    p.target.position.set(...s.at).add(new THREE.Vector3(...(s.to ?? [0, -1, 0])))
     scene.add(p, p.target)
   }
   for (const s of light.strips) {
-    const a = new THREE.RectAreaLight(warm, s.power / (Math.PI * s.size[0] * s.size[1]), ...s.size)
+    const a = new THREE.RectAreaLight(
+      s.kelvin ? tint(s.kelvin) : warm,
+      s.power / (Math.PI * s.size[0] * s.size[1]),
+      ...s.size,
+    )
     const z = new THREE.Vector3(...s.to).normalize().negate(),
       x = new THREE.Vector3(...s.along).normalize(),
       y = z.clone().cross(x).normalize()

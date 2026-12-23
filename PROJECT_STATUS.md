@@ -61,12 +61,30 @@ What was added:
 | Render panel | Preview, High and Ultra; four sizes up to 3840; four shapes; progress, stop, download; pictures are saved with the project |
 | Cameras | As on screen, eye level, wide, straight on, close-up, isometric, from above, other corners, or turned by hand; lens, camera height, soft background |
 | Light | Morning sun, golden hour, soft daylight, evening with lamps; warmer or cooler picture, colour of the lamps in kelvin, brightness, contrast |
-| Furniture | 101 pieces. Most are models of real products (Amazon Berkeley Objects); beds with draped covers, pillows and throws, curtains and lamps are our own |
+| Furniture | 106 pieces. Most are models of real products (Amazon Berkeley Objects); beds with draped covers, pillows and throws, curtains and lamps are our own |
 | Finishes | Oak panels, veined marble, linen, wool, wood grain, all with relief and roughness at real size; a finish of its own for each wall |
 | Details | Skirting of any height and colour, beams, a hidden light around the ceiling, small ceiling lights, rounded edges, frames and bars |
 | Outside the window | Trees, bushes, a lawn and a brick house as real 3D shapes in Cycles pictures |
 | When something is missing | No Blender: the browser makes the picture. No 3D support or too little memory: a clear message. A texture that does not arrive: its plain colour. A model that does not arrive: a plain block of its size |
 | Finished rooms | An oak and marble bedroom and a blue bedroom to start from |
+
+## Done: phase 4, materials and lighting
+
+| Prompt | State |
+|---|---|
+| 13 Material library | 69 named finishes in seven kinds (stone, tile, wood, paint and plaster, paper and cloth, brick and concrete, metal), shown as real samples, with search |
+| 14 Applying materials | To floors, each wall or all walls, and ceilings: colour, roughness, reflection, tile or pattern size. Furniture that can be dyed: colour, roughness, reflection. Kept with the project |
+| 15 Furniture library | 106 pieces with search and kinds (built in phase 3) |
+| 16 Lighting | Lamps are placed like furniture: ceiling spot, track with spots, round light, light panel, LED strip, pendants, chandelier, wall, table and floor lamps. Each has on, off or automatic, brightness and colour temperature. Five times of day; strength and direction of the sun; light all around |
+
+The pictures also got better: oak with richer grain, a marble slab with angular cracks, creased bedding, and a fuller garden.
+
+### Limits of materials and lighting
+
+- The covering of furniture cannot be swapped, for example cloth for leather. Only its colour and shine change.
+- The live view shows at most 8 lamps at once (12 with Best quality), strongest first. Pictures from the Render button use up to 250.
+- LED strips and panels are approximated by a point or a wide spot in the live view.
+- Added reflection in the live view mirrors the general surroundings and lamps, not the room itself. The Render button mirrors the real room.
 
 ### Limits of the pictures
 
@@ -79,10 +97,10 @@ What was added:
 
 ## Checked
 
-- 49 server tests, 45 website tests and 12 browser tests pass (the browser tests cover phases 1 to 3). Type check, lint and formatting pass.
+- 50 server tests, 53 website tests and 14 browser tests pass (the browser tests cover phases 1 to 4). Type check, lint and formatting pass.
 - The browser test of the Render panel uses a stand-in for Blender. Real Cycles pictures were made separately, through the app's own server: the oak room at 1920x1080 High (about 9 minutes on 4 processor cores), the blue room at 1920x1080 High (about 6 minutes) and at 1500x1500 High (under 2 minutes).
 - The six pictures on the front page are Cycles renders of rooms made with this app.
-- Compared with the oak and marble target picture, ours still falls short: the wood is more orange with less grain, the marble veins are simpler, the bedding is too smooth, the flowers are small, and the garden and house look computer-made.
+- Compared with the oak and marble target picture, ours still falls short: the garden and house look computer-made, the bedding has less detail than real linen, the flowers are small, and the room has fewer small things in it.
 - Pages looked at on a wide screen and a phone size
 
 ## Limits today
@@ -95,8 +113,9 @@ What was added:
 - Lists show up to 100 items; search finds the rest.
 - Prices are not decided; the pricing section says so.
 - Runs on your own computer only; hosting is phase 10. Not checked for production use.
+- Designs with more than 30 pieces of furniture in view are drawn with simpler shapes from outside, to stay smooth. Pictures keep full detail.
 - 3D speed was checked only with software rendering, not on a real graphics card.
 
 ## Next
 
-The rest of phase 4: materials with adjustable roughness, reflection and scale, ceilings and furniture included; lights as things you can place. Then the AI of phase 5.
+Phase 5: the AI. Strict scene commands, a chat beside the design, changes of several steps, and undo for each AI change.

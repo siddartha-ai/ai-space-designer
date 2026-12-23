@@ -47,7 +47,10 @@ import {
   type SceneObject,
   type Selection,
   type Stairs,
+  isDark,
+  PLAIN_LAMP,
 } from './scene'
+import { givesLight, isOn } from './lamps'
 import { finish, onArrival, type FinishOf } from './textures'
 import {
   COVE,
@@ -583,6 +586,18 @@ const Downlight = ({ at }: { at: [number, number, number] }) => (
     </mesh>
   </group>
 )
+/** The same surface, seen from below. */
+function turnedDown(g: THREE.BufferGeometry) {
+  const { normal } = g.attributes,
+    n = g.index!
+  for (let i = 0; i < normal.count; i++) normal.setXYZ(i, 0, -1, 0)
+  for (let i = 0; i < n.count; i += 3) {
+    const a = n.getX(i)
+    n.setX(i, n.getX(i + 1))
+    n.setX(i + 1, a)
+  }
+  return g
+}
 /** Many pieces of furniture in one view are drawn with simpler shapes. */
 function Detail({ low, of }: { low: boolean; of: unknown }) {
   const scene = useThree((s) => s.scene),
@@ -608,18 +623,18 @@ function RoomShell({ room, ...rest }: Shared3D & { room: Room }) {
   const local = (p: Point): Point => [p[0] - room.x, p[1] - room.z]
   const below = holesInFloor(scene, room).map((h) => h.map(local)),
     above = scene.stairs.filter((s) => s.room_id === room.id).map((s) => stairOutline(scene, s).map(local))
-  const tex = finish(room.floor)
+  const tex = finish(room.floor),
+    over = finish(room.ceiling)
   const g = useGeometry(
     () => ({
       floor: flatGeometry(room.points, below, tex),
       slab: slabGeometry(room.points, below, SLAB - 0.01),
       cove: room.trim?.cove && hasCove(room.points) ? coveGeometry(room.points) : null,
-      ceiling: flatGeometry(offsetOutline(room.points, 0.04), scene.levels.length > room.level + 1 ? above : [], {
-        w: 1,
-        h: 1,
-      }),
+      ceiling: turnedDown(
+        flatGeometry(offsetOutline(room.points, 0.04), scene.levels.length > room.level + 1 ? above : [], over),
+      ),
     }),
-    [JSON.stringify([room.points, below, above, room.trim?.cove]), tex, scene.levels.length],
+    [JSON.stringify([room.points, below, above, room.trim?.cove]), tex, over, scene.levels.length],
   )
   useFrame(({ camera }) => {
     ceiling.current!.visible = camera.position.y < up
@@ -638,13 +653,8 @@ function RoomShell({ room, ...rest }: Shared3D & { room: Room }) {
         <meshStandardMaterial color={PLASTER} roughness={0.9} />
       </mesh>
       <group ref={ceiling} position={[0, room.height, 0]}>
-        <mesh geometry={g.ceiling} castShadow>
-          <meshStandardMaterial
-            color={room.ceiling.color}
-            roughness={1}
-            side={THREE.BackSide}
-            shadowSide={THREE.DoubleSide}
-          />
+        <mesh geometry={g.ceiling} castShadow receiveShadow>
+          <FinishMaterial surface={room.ceiling} />
         </mesh>
         {g.cove && (
           <>
@@ -774,6 +784,7 @@ const Item = memo(function Item({
   room,
   floor,
   inside,
+  lit,
   picked,
   onSelect,
   edit,
@@ -782,12 +793,18 @@ const Item = memo(function Item({
   room: Room
   floor: number
   inside: boolean
+  /** Its light is on */
+  lit: boolean
   picked: boolean
   onSelect?: (s: Selection) => void
   edit?: Edit3D
 }) {
   const ceiling = room.height,
-    group = useMemo(() => buildObject({ kind: o.kind, color: o.color }, ceiling), [o.kind, o.color, ceiling])
+    kelvin = lit ? (o.lamp ?? PLAIN_LAMP).kelvin : undefined,
+    group = useMemo(
+      () => buildObject({ kind: o.kind, color: o.color, rough: o.rough, polish: o.polish }, ceiling, kelvin),
+      [o.kind, o.color, o.rough, o.polish, ceiling, kelvin],
+    )
   useEffect(() => () => disposeObject(group), [group])
   const aim = useAim(),
     get = useThree((s) => s.get),
@@ -1118,7 +1135,7 @@ export default function SceneView({
   const onSelect = measuring ? undefined : onPick
   const quality = useQuality((q) => q.quality)
   const inside = view === 'inside',
-    evening = scene.lighting.preset === 'evening'
+    evening = isDark(scene.lighting)
   const standing = inside
     ? (scene.rooms.find((r) => r.id === room) ?? scene.rooms.find((r) => level === 'all' || r.level === level))
     : undefined
@@ -1164,8 +1181,8 @@ export default function SceneView({
         camera={{ near: 0.08, far: 400 }}
         onPointerMissed={onSelect && ((e) => e.type === 'click' && onSelect(null))}
       >
-        <Surroundings evening={evening} inside={inside} />
-        <Lights box={box} rooms={shown} evening={evening} inside={inside} base={base} quality={quality} />
+        <Surroundings evening={evening} inside={inside} ambient={scene.lighting.ambient ?? 1} />
+        <Lights scene={scene} box={box} rooms={shown} evening={evening} inside={inside} base={base} quality={quality} />
         <Detail low={!inside && !shot && crowd > MANY} of={scene.objects} />
         {quality !== 'draft' && <SoftShading quality={quality} />}
         {onStage && <Report to={onStage} />}
@@ -1198,6 +1215,7 @@ export default function SceneView({
                     room={r}
                     floor={y}
                     inside={inside}
+                    lit={givesLight(o.kind) && isOn(scene, o)}
                     picked={selected?.type === 'object' && selected.id === o.id}
                     onSelect={onSelect}
                     edit={measuring ? undefined : edit}
