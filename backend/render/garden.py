@@ -153,8 +153,8 @@ def _lawn(dim):
     at = t.nodes.new("ShaderNodeTexCoord")
     mix = t.nodes.new("ShaderNodeValToRGB")
     e = mix.color_ramp.elements
-    e[0].color = (0.05 * dim, 0.08 * dim, 0.018 * dim, 1)
-    e[1].color = (0.15 * dim, 0.185 * dim, 0.05 * dim, 1)
+    e[0].color = (0.045 * dim, 0.06 * dim, 0.02 * dim, 1)
+    e[1].color = (0.13 * dim, 0.142 * dim, 0.055 * dim, 1)
     noise = _node(t, "ShaderNodeTexNoise", Scale=9, Detail=12, Roughness=0.75)
     t.links.new(at.outputs["Object"], noise.inputs[0])
     t.links.new(noise.outputs[0], mix.inputs[0])
@@ -226,8 +226,8 @@ def grow(scene, windows, ground, eye, dim=0.5, seed=4):
     for i, (height, crown) in enumerate([(5.6, 1.0), (6.8, 0.85), (4.6, 1.15)]):
         pieces, tips = _branches(rng, height, crown)
         wood = _mesh(f"wood{i}", *_tubes(pieces), bark)
-        some = tips[rng.permutation(len(tips))[:2600]]
-        p, f, shade = _leaves(rng, some, 24, 0.16, 0.125)
+        some = tips[rng.permutation(len(tips))[:3400]]
+        p, f, shade = _leaves(rng, some, 30, 0.19, 0.115)
         trees.append((wood, _mesh(f"crown{i}", p, f, greens[i], shade)))
     ball = rng.normal(0, 1, (900, 3))
     ball = (
@@ -258,9 +258,10 @@ def grow(scene, windows, ground, eye, dim=0.5, seed=4):
 
         # near trees leave some sky between them; smaller ones and bushes stand behind
         for far, across, kind, size in [
-            (7.5, 0.2, 0, 1.0),
-            (8.5, 5.4, 2, 1.1),
-            (10, -4.6, 1, 1.0),
+            (6.5, -1.4, 0, 1.0),
+            (9.5, 2.2, 2, 1.05),
+            (8.0, 6.6, 1, 0.95),
+            (10, -5.2, 1, 1.0),
             (16, -1.6, 2, 1.0),
             (17, 9.5, 0, 1.05),
             (25, -13, 1, 1.2),
@@ -271,6 +272,15 @@ def grow(scene, windows, ground, eye, dim=0.5, seed=4):
             turn = float(rng.uniform(0, 6.28))
             for part in trees[kind]:
                 put(part, spot(far, across), turn, size)
+        # a loose border of shrubs near the glass, with the lawn showing between them
+        for i in range(9):
+            across = -7 + i * 1.7 + rng.uniform(-0.7, 0.7)
+            put(
+                bush,
+                spot(rng.uniform(4.2, 6.2), across) + Vector((0, 0, 0.2)),
+                float(rng.uniform(0, 6)),
+                rng.uniform(0.45, 0.85),
+            )
         for i in range(13):
             across = -11 + i * 1.8 + rng.uniform(-0.4, 0.4)
             put(

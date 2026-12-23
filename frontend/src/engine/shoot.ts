@@ -4,7 +4,8 @@ import * as THREE from 'three'
 import { boundsOf, dist, edges, elevation, holesIn, inside, offsetOutline, worldPoints } from './geometry'
 import { COVE, downlights, hasCove } from './wallMesh'
 import type { Stage } from './exportScene'
-import type { Point, Room, Scene } from './scene'
+import { bulbsOf } from './lamps'
+import { PLAIN_LAMP, type Point, type Room, type Scene, type Time } from './scene'
 
 type V3 = [number, number, number]
 
@@ -38,12 +39,12 @@ export const LIGHTS = {
   },
   golden: {
     name: 'Golden hour',
-    white: 4700,
-    tint: -4,
-    sun: { height: 17, turn: 44, power: 22, kelvin: 4200, softness: 0.9 },
-    sky: { power: 1.6, color: [0.86, 0.92, 1] },
-    view: 2.4,
-    lamps: 0.6,
+    white: 5200,
+    tint: 0,
+    sun: { height: 17, turn: 44, power: 24, kelvin: 4300, softness: 0.7 },
+    sky: { power: 2.4, color: [0.84, 0.92, 1] },
+    view: 2.6,
+    lamps: 0.22,
     exposure: 0.35,
   },
   soft: {
@@ -66,40 +67,25 @@ export const LIGHTS = {
   },
 } as const satisfies Record<string, Preset>
 export type LightName = keyof typeof LIGHTS
-
-/** Where the bulbs are in the lamp models, and how strong they are in watts of light. */
-const BULBS: Record<string, { at: V3[]; power: number; size?: number }> = {
-  lamp: { at: [[0, 1.42, 0]], power: 14 },
-  readinglamp: { at: [[0, 1.27, 0.24]], power: 9 },
-  tablelamp: { at: [[-0.02, 0.53, -0.02]], power: 8 },
-  globelamp: { at: [[0, 0.4, 0]], power: 5, size: 0.05 },
-  brassglobe: { at: [[0, -1.5, 0]], power: 7, size: 0.06 },
-  turnlamp: { at: [[0, 0.3, 0]], power: 5 },
-  pendant: { at: [[0, -0.86, 0]], power: 16 },
-  globes: { at: [[-0.03, -1.12, 0.07]], power: 16 },
-  barlight: {
-    at: [
-      [-0.27, -1.08, 0],
-      [-0.09, -1.08, 0],
-      [0.09, -1.08, 0],
-      [0.27, -1.08, 0],
-    ],
-    power: 6,
-  },
-  chandelier: { at: [[0, -0.95, 0]], power: 18 },
-  walllamp: { at: [[0, 0.03, 0.105]], power: 6 },
+/** The light of a picture that goes with the time of day in the editor */
+export const LIGHT_AT: Record<Time, LightName> = {
+  morning: 'morning',
+  day: 'morning',
+  golden: 'golden',
+  evening: 'evening',
+  night: 'evening',
 }
 
-export interface Lighting {
+export interface PhotoLight {
   sun: { from: V3; power: number; kelvin: number; softness: number } | null
   sky: number
   sky_color: V3
   view: number
   view_turn: number
   windows: { at: V3; size: [number, number]; in: V3 }[]
-  lamps: { at: V3; power: number; size: number }[]
-  strips: { at: V3; to: V3; along: V3; size: [number, number]; power: number }[]
-  spots: { at: V3; power: number }[]
+  lamps: { at: V3; power: number; size: number; kelvin?: number }[]
+  strips: { at: V3; to: V3; along: V3; size: [number, number]; power: number; kelvin?: number }[]
+  spots: { at: V3; to?: V3; power: number; kelvin?: number }[]
   lamp_kelvin: number
   white: number
   tint: number
@@ -130,7 +116,7 @@ export function windowsOf(scene: Scene, room: Room) {
       }),
   )
 }
-export function lightFor(scene: Scene, stage: Stage, name: LightName, kelvin = 2900, warmth = 0): Lighting {
+export function lightFor(scene: Scene, stage: Stage, name: LightName, kelvin = 2900, warmth = 0): PhotoLight {
   const eye = stage.camera.getWorldPosition(new THREE.Vector3()).toArray() as V3,
     room = roomAt(scene, eye),
     wins = room ? windowsOf(scene, room) : [],
@@ -138,6 +124,7 @@ export function lightFor(scene: Scene, stage: Stage, name: LightName, kelvin = 2
     p: Preset = LIGHTS[room && !wins.length ? 'evening' : name]
   const main = [...wins].sort((a, b) => b.size[0] * b.size[1] - a.size[0] * a.size[1])[0]
   // indoors the sun comes in through the biggest window; from outside it stands behind the camera's left shoulder
+  const set = scene.lighting
   let from: V3 = [0, 0, 0]
   // a room seen from outside, with walls taken away, always gets some direction in its light
   const sun =
@@ -147,13 +134,15 @@ export function lightFor(scene: Scene, stage: Stage, name: LightName, kelvin = 2
     const deg = main ? Math.atan2(main.out[0], main.out[1]) : Math.atan2(-look.x, -look.z) + 0.55
     // turned so that it shines away from the camera, across the room
     const side = main ? Math.sign(main.out[1] * -look.x + main.out[0] * look.z) || 1 : 1
-    const a = deg + (main ? (side * sun.turn * Math.PI) / 180 : 0),
-      h = ((main ? sun.height : 42) * Math.PI) / 180
+    const auto = deg + (main ? (side * sun.turn * Math.PI) / 180 : 0),
+      // the person's own direction runs clockwise from the top of the plan
+      a = set.turn == null ? auto : Math.PI - (set.turn * Math.PI) / 180,
+      h = ((set.height ?? (main ? sun.height : 42)) * Math.PI) / 180
     from = [Math.sin(a) * Math.cos(h), Math.sin(h), Math.cos(a) * Math.cos(h)]
   }
-  const lamps: Lighting['lamps'] = [],
-    strips: Lighting['strips'] = [],
-    spots: Lighting['spots'] = []
+  const lamps: PhotoLight['lamps'] = [],
+    strips: PhotoLight['strips'] = [],
+    spots: PhotoLight['spots'] = []
   for (const r of p.lamps ? scene.rooms : []) {
     const y = elevation(scene, r.level) + r.height,
       cove = r.trim?.cove && hasCove(r.points)
@@ -171,17 +160,19 @@ export function lightFor(scene: Scene, stage: Stage, name: LightName, kelvin = 2
       for (const q of downlights(worldPoints(r)))
         spots.push({ at: [q[0], y - (cove ? COVE.drop : 0) - 0.02, q[1]], power: 6 * p.lamps })
   }
-  if (p.lamps)
-    stage.scene.traverseVisible((o) => {
-      const b = BULBS[o.userData.model as string]
-      if (!b) return
-      for (const at of b.at)
-        lamps.push({
-          at: new THREE.Vector3(...at).applyMatrix4(o.matrixWorld).toArray() as V3,
-          power: b.power * p.lamps,
-          size: b.size ?? 0.03,
-        })
-    })
+  // the lamps that people placed. Those switched on by hand are at full strength by day as well
+  const near = (q: V3) => Math.hypot(q[0] - eye[0], q[1] - eye[1], q[2] - eye[2])
+  for (const q of bulbsOf(scene)
+    .sort((a, b) => near(a.at) - near(b.at))
+    .slice(0, 250)) {
+    const power = q.power * (q.always ? Math.max(1, p.lamps) : p.lamps)
+    if (!power) continue
+    // lamps left at their usual colour follow the choice for the whole picture
+    const own = q.kelvin === PLAIN_LAMP.kelvin ? {} : { kelvin: q.kelvin }
+    if (q.kind === 'spot') spots.push({ at: q.at, to: q.to, power, ...own })
+    else if (q.kind === 'area') strips.push({ at: q.at, to: q.to, along: q.along, size: q.area, power, ...own })
+    else lamps.push({ at: q.at, power, size: q.size, ...own })
+  }
   if (room && p.lamps && !lamps.length && !strips.length && !spots.length) {
     const b = boundsOf(worldPoints(room))
     lamps.push({
@@ -191,8 +182,13 @@ export function lightFor(scene: Scene, stage: Stage, name: LightName, kelvin = 2
     })
   }
   return {
-    sun: sun && { from, power: main ? sun.power : sun.power * 0.45, kelvin: sun.kelvin, softness: sun.softness },
-    sky: main ? p.sky.power : p.sky.power * 0.45,
+    sun: sun && {
+      from,
+      power: (main ? sun.power : sun.power * 0.45) * (set.sun ?? 1),
+      kelvin: sun.kelvin,
+      softness: sun.softness,
+    },
+    sky: (main ? p.sky.power : p.sky.power * 0.45) * (set.ambient ?? 1),
     sky_color: p.sky.color,
     view: p.view,
     view_turn: 0,
@@ -210,7 +206,7 @@ export function lightFor(scene: Scene, stage: Stage, name: LightName, kelvin = 2
 /** Everything the render server needs to know besides the 3D file. */
 export interface Setup {
   camera: ReturnType<typeof cameraOf> & { focus?: number; fstop?: number }
-  light: Lighting
+  light: PhotoLight
   exposure: number
   contrast: 'soft' | 'strong'
   /** A studio floor under a room that is seen from outside */
