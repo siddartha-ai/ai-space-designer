@@ -5,18 +5,21 @@ import {
   FLOORS,
   formatArea,
   formatLength,
-  KINDS,
   MATERIALS,
+  OPENINGS,
   surface,
+  typeOf,
   WALLS,
   type MaterialKey,
   type Opening,
+  type OpeningType,
   type Room,
   type Scene,
   type Surface,
 } from '../engine/scene'
 import { useEditor } from '../stores/editor'
 import { LengthField } from './LengthField'
+import { ObjectPanel } from './ObjectPanel'
 
 const Title = ({ children, note }: { children: ReactNode; note?: string }) => (
   <div>
@@ -119,14 +122,7 @@ export function Properties() {
       </div>
     )
   }
-  const o = scene.objects.find((x) => x.id === selection.id)!,
-    k = KINDS[o.kind]
-  return (
-    <div className="space-y-5">
-      <Title note={`${formatLength(k.w, scene.units)} × ${formatLength(k.d, scene.units)}`}>{k.name}</Title>
-      <Danger onClick={() => remove(o.id)}>Remove</Danger>
-    </div>
-  )
+  return <ObjectPanel o={scene.objects.find((x) => x.id === selection.id)!} scene={scene} />
 }
 
 function Whole({ scene }: { scene: Scene }) {
@@ -159,7 +155,7 @@ function Whole({ scene }: { scene: Scene }) {
           ))}
         </div>
       </fieldset>
-      <p className="text-mute">Pick a room, wall, door or window to change it.</p>
+      <p className="text-mute">Pick a room, wall, door, window or piece of furniture to change it.</p>
     </div>
   )
 }
@@ -255,8 +251,8 @@ function WallPanel({ room, wall, scene }: { room: Room; wall: number; scene: Sce
   const a = room.points[wall],
     b = room.points[(wall + 1) % room.points.length],
     length = dist(a, b)
-  const add = (kind: Opening['kind']) => {
-    const [s, id] = plan.addOpening(scene, kind, {
+  const add = (type: OpeningType) => {
+    const [s, id] = plan.addOpening(scene, type, {
       host: room.id,
       wall,
       length,
@@ -279,12 +275,15 @@ function WallPanel({ room, wall, scene }: { room: Room; wall: number; scene: Sce
         max={80}
         onChange={(v) => change(plan.setWallLength(scene, room.id, wall, v))}
       />
-      <div className="grid grid-cols-3 gap-2">
-        {(['door', 'window', 'opening'] as const).map((k) => (
-          <button key={k} className="btn-line px-1 capitalize" disabled={length < 0.7} onClick={() => add(k)}>
-            + {k}
-          </button>
-        ))}
+      <div>
+        <h3 className="mb-1.5 font-medium">Add to this wall</h3>
+        <div className="grid grid-cols-2 gap-2">
+          {OPENING_TYPES.map((k) => (
+            <button key={k} className="btn-line px-2 leading-tight" disabled={length < 0.7} onClick={() => add(k)}>
+              {OPENINGS[k].name}
+            </button>
+          ))}
+        </div>
       </div>
       <Finish
         label="Finish on every wall"
@@ -309,28 +308,29 @@ function WallPanel({ room, wall, scene }: { room: Room; wall: number; scene: Sce
   )
 }
 
-const OPENING = { door: 'Door', window: 'Window', opening: 'Opening' }
+const OPENING_TYPES = Object.keys(OPENINGS) as OpeningType[]
 function OpeningPanel({ o, scene, onRemove }: { o: Opening; scene: Scene; onRemove: () => void }) {
   const change = useEditor((s) => s.change),
     h = plan.hostOf(scene, o),
-    units = scene.units
+    units = scene.units,
+    type = typeOf(o)
   const set = (part: Partial<Opening>) => change(plan.editOpening(scene, o.id, part))
   return (
     <div className="space-y-5">
-      <Title note={`In a wall of ${h.room.name}`}>{OPENING[o.kind]}</Title>
+      <Title note={`In a wall of ${h.room.name}`}>{OPENINGS[type].name}</Title>
       <label className="block font-medium">
         Kind
         <select
-          value={o.kind}
+          value={type}
           className="field mt-1 h-11 font-normal"
           onChange={(e) => {
-            const kind = e.target.value as Opening['kind']
-            set({ kind, ...(kind === 'window' ? { sill: 0.9, height: 1.3 } : { sill: 0, height: 2.1 }) })
+            const { kind, style, width, height, sill } = OPENINGS[e.target.value as OpeningType]
+            set({ kind, style, sill, height, width: Math.min(width, h.length) })
           }}
         >
-          {Object.entries(OPENING).map(([k, n]) => (
+          {OPENING_TYPES.map((k) => (
             <option key={k} value={k}>
-              {n}
+              {OPENINGS[k].name}
             </option>
           ))}
         </select>
@@ -371,7 +371,13 @@ function OpeningPanel({ o, scene, onRemove }: { o: Opening; scene: Scene; onRemo
           onChange={(v) => set({ offset: v + o.width / 2 })}
         />
       </div>
-      <Danger onClick={onRemove}>Remove {OPENING[o.kind].toLowerCase()}</Danger>
+      {o.kind !== 'opening' && (
+        <div className="grid grid-cols-[minmax(0,1fr)_48px] items-center gap-2">
+          <p className="font-medium">Frame colour</p>
+          <Colour value={o.frame ?? '#f7f3ee'} label="Frame colour" onPick={(frame) => set({ frame })} />
+        </div>
+      )}
+      <Danger onClick={onRemove}>Remove {OPENINGS[type].name.toLowerCase()}</Danger>
     </div>
   )
 }
@@ -408,7 +414,17 @@ function Finish({
   )
 }
 /** Reports a colour once the picker closes, not on every move inside it. */
-export function Colour({ value, label, onPick }: { value: string; label: string; onPick: (c: string) => void }) {
+export function Colour({
+  value,
+  label,
+  onPick,
+  disabled,
+}: {
+  value: string
+  label: string
+  onPick: (c: string) => void
+  disabled?: boolean
+}) {
   const ref = useRef<HTMLInputElement>(null),
     pick = useRef(onPick)
   useEffect(() => {
@@ -427,6 +443,7 @@ export function Colour({ value, label, onPick }: { value: string; label: string;
     <input
       ref={ref}
       type="color"
+      disabled={disabled}
       defaultValue={value}
       aria-label={label}
       className="h-11 w-full cursor-pointer rounded-lg border border-line bg-white p-1"

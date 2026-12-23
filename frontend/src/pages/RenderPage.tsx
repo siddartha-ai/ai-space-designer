@@ -2,7 +2,8 @@ import { useEffect } from 'react'
 import { useSearchParams } from 'react-router'
 import { useQuality, type Quality } from '../engine/quality'
 import SceneView, { type CameraView } from '../engine/SceneView'
-import { isCategory } from '../engine/scene'
+import { rect } from '../engine/geometry'
+import { isCategory, KINDS, surface, type Kind } from '../engine/scene'
 import { buildScene, FLOOR_SIZE, STARTERS, starterScene } from '../engine/starters'
 
 /** Development only: a bare view that scripts/gallery.mjs photographs for the example gallery. */
@@ -17,6 +18,36 @@ export default function RenderPage() {
     rooms > 1 || floors > 1
       ? buildScene({ category, units: 'm', length, width, height, rooms, floors }).scene!
       : starterScene(category)
+  const items = p
+    .get('items')
+    ?.split(',')
+    .filter((k) => Object.hasOwn(KINDS, k)) as Kind[] | undefined
+  if (items) {
+    // pieces beside each other on a plain floor
+    const gap = 0.35,
+      total = items.reduce((n, k) => n + KINDS[k].w + gap, 0),
+      deep = Math.max(...items.map((k) => KINDS[k].d)) + 1
+    const base = scene.rooms[0]
+    scene.openings = []
+    scene.rooms = [
+      { ...base, points: rect(total, deep), walls: surface('paint', '#f3f0ec'), floor: surface('concrete', '#d9d5cf') },
+    ]
+    let x = -total / 2
+    scene.objects = items.map((kind, i) => {
+      const { w, d, h, place } = KINDS[kind]
+      x += w + gap
+      return {
+        id: `i${i}`,
+        kind,
+        room_id: base.id,
+        x: x - w / 2 - gap / 2,
+        z: place === 'hang' ? -deep / 2 : -deep / 2 + d / 2 + 0.3,
+        y: place === 'hang' ? 0.4 + h / 2 : 0,
+        rotation: Number(p.get('turn') ?? 0),
+        color: p.get('color') ? `#${p.get('color')}` : null,
+      }
+    })
+  }
   if (p.get('light') === 'evening') scene.lighting.preset = 'evening'
   const quality = p.get('quality')
   useEffect(() => {

@@ -16,7 +16,7 @@ import {
   worldPoints,
 } from './geometry'
 import * as plan from './plan'
-import { CATEGORY_KEYS, formatLength, parseLength, type Scene } from './scene'
+import { CATEGORY_KEYS, formatLength, hangs, offFloor, parseLength, type Scene } from './scene'
 import { buildScene, FLOOR_SIZE, starterScene, STARTERS } from './starters'
 
 const empty = (): Scene => ({ ...starterScene('building'), objects: [], openings: [], rooms: [] })
@@ -141,7 +141,7 @@ test('furniture is moved back inside when a room shrinks', () => {
     id = s.rooms[0].id,
     t = plan.setRoomSize(s, id, { length: 4.2, width: 3.8 })
   expect(size(t, id)).toEqual({ length: 4.2, width: 3.8 })
-  for (const o of t.objects) if (o.kind !== 'art') expect(plan.fitsIn(room(t, id).points, o), o.kind).toBe(true)
+  for (const o of t.objects) if (!hangs(o.kind)) expect(plan.fitsIn(room(t, id).points, o), o.kind).toBe(true)
 })
 
 test('a step makes an L shape and keeps the doors', () => {
@@ -196,7 +196,6 @@ test('floors can be copied and removed', () => {
   expect(plan.removeLevel(u, 0)).toBe(u)
 })
 
-const flat = ['rug', 'pendant', 'art']
 function check(s: Scene) {
   expect(problems(s)).toEqual([])
   const ids = [...s.rooms, ...s.openings, ...s.stairs, ...s.objects].map((x) => x.id)
@@ -206,7 +205,7 @@ function check(s: Scene) {
       r.points.some((_, i) => holesIn(s, r, i).some((h) => h.opening.kind === 'door')),
       `${r.name} has a door`,
     ).toBe(true)
-    const items = s.objects.filter((o) => o.room_id === r.id && !flat.includes(o.kind) && o.rotation % 90 === 0)
+    const items = s.objects.filter((o) => o.room_id === r.id && !offFloor(o.kind) && o.rotation % 90 === 0)
     for (const o of items) expect(plan.fitsIn(r.points, o), `${o.kind} in ${r.name}`).toBe(true)
     items.forEach((a, i) =>
       items.slice(i + 1).forEach((b) => {

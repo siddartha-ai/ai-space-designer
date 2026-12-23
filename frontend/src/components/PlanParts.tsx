@@ -13,23 +13,46 @@ import {
   WALL,
   type Hole,
 } from '../engine/geometry'
-import { KINDS, type Kind, type Point, type Room, type Scene, type SceneObject, type Stairs } from '../engine/scene'
+import {
+  KINDS,
+  typeOf,
+  type Kind,
+  type Point,
+  type Room,
+  type Scene,
+  type SceneObject,
+  type Stairs,
+} from '../engine/scene'
 
 export const LINE = '#2a0d12'
 const path = (p: Point[]) => p.map(([x, z]) => `${x} ${z}`).join(' ')
 
+const ROUND = new Set<Kind>([
+  'plant',
+  'lamp',
+  'roundstool',
+  'pouf',
+  'ottoman',
+  'roundcoffee',
+  'roundtable',
+  'walnutround',
+  'sidetable',
+  'tablelamp',
+  'globelamp',
+  'whitepot',
+])
 export function ObjectMark({ o }: { o: SceneObject }) {
   const k = KINDS[o.kind]
-  if (o.kind === 'pendant') return null
+  if (k.place === 'ceiling') return null
   const table = o.kind === 'cafeset' || o.kind === 'dining'
   return (
     <g
-      transform={`translate(${o.x} ${o.z}) rotate(${-o.rotation})`}
+      transform={`translate(${o.x} ${o.z}) rotate(${-o.rotation}) scale(${o.scale?.[0] ?? 1} ${o.scale?.[2] ?? 1})`}
       fill={o.color ?? k.color}
       stroke={LINE}
       strokeWidth={0.025}
     >
-      {o.kind === 'plant' || o.kind === 'lamp' || o.kind === 'stool' ? (
+      {ROUND.has(o.kind) ? (
         <circle r={k.w / 2} />
       ) : table ? (
         <Table kind={o.kind} />
@@ -106,12 +129,26 @@ export function WallBand({ room, scene, color = LINE }: { room: Room; scene: Sce
 /** A door, window or opening, drawn along x with the room on the +y side. Depth is the thickness of the wall. */
 export function HoleMark({ hole: h, depth, color = LINE }: { hole: Hole; depth: number; color?: string }) {
   const w = h.to - h.from,
+    type = typeOf(h.opening),
     line = { stroke: color, strokeWidth: 0.03, fill: 'none' }
   return (
     <g transform={`translate(${h.from} 0)`}>
       <rect width={w} height={depth} y={-depth} fill="#ffffff" />
-      {h.opening.kind === 'window' && <path d={`M0 0H${w}M0 ${-depth}H${w}M0 ${-depth / 2}H${w}`} {...line} />}
-      {h.opening.kind === 'door' && <path d={`M0 0V${w}A${w} ${w} 0 0 0 ${w} 0`} {...line} />}
+      {type === 'sliding' || type === 'slidingwindow' ? (
+        <path
+          d={`M0 0H${w}M0 ${-depth}H${w}M0 ${-depth * 0.38}H${w * 0.55}M${w * 0.45} ${-depth * 0.62}H${w}`}
+          {...line}
+        />
+      ) : type === 'double' ? (
+        <path
+          d={`M0 0V${w / 2}A${w / 2} ${w / 2} 0 0 0 ${w / 2} 0M${w} 0V${w / 2}A${w / 2} ${w / 2} 0 0 1 ${w / 2} 0`}
+          {...line}
+        />
+      ) : h.opening.kind === 'window' ? (
+        <path d={`M0 0H${w}M0 ${-depth}H${w}M0 ${-depth / 2}H${w}`} {...line} />
+      ) : (
+        h.opening.kind === 'door' && <path d={`M0 0V${w}A${w} ${w} 0 0 0 ${w} 0`} {...line} />
+      )}
       {h.opening.kind === 'opening' && <path d={`M0 0H${w}M0 ${-depth}H${w}`} {...line} strokeDasharray="0.1 0.08" />}
     </g>
   )
