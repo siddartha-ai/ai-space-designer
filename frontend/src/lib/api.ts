@@ -270,6 +270,9 @@ const server = {
   /** Asks the AI for changes to a design. It changes nothing by itself. */
   ask: (projectId: string, b: AskBody, signal?: AbortSignal) =>
     call<Answer>('POST', `/projects/${projectId}/assistant`, b, signal),
+  /** Asks the AI for suggestions for one room */
+  tips: (projectId: string, b: { scene: Scene; room: string; known: string[] }, signal?: AbortSignal) =>
+    call<unknown>('POST', `/projects/${projectId}/assistant/tips`, b, signal),
   /** Turns a description of a space into a plan */
   plan: (message: string, units: Units, signal?: AbortSignal) =>
     call<Plan>('POST', '/assistant/plan', { message, units }, signal),

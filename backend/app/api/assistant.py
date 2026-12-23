@@ -7,7 +7,7 @@ from app.api.deps import CurrentUser, Db
 from app.core.config import get_settings
 from app.core.security import DAY, SHORT, RateLimiter
 from app.models.tables import User
-from app.schemas.assistant import Answer, Ask, AssistantOut
+from app.schemas.assistant import Advise, Answer, Ask, AssistantOut, Tips
 from app.schemas.looks import Brief, Plan
 from app.services import assistant
 
@@ -43,6 +43,19 @@ def ask(project_id: uuid.UUID, body: Ask, user: CurrentUser, db: Db) -> Answer:
     allow(db, user)
     try:
         return assistant.ask_ai(body)
+    except assistant.AssistantError as e:
+        raise HTTPException(e.status, e.message) from e
+
+
+@router.post("/projects/{project_id}/assistant/tips", response_model_exclude_none=True)
+def tips(project_id: uuid.UUID, body: Advise, user: CurrentUser, db: Db) -> Tips:
+    """Suggestions for one room. It changes nothing: the person accepts them one by one."""
+    reach(db, user, project_id, "edit")
+    if all(r.id != body.room for r in body.scene.rooms):
+        raise HTTPException(422, "There is no such room.")
+    allow(db, user)
+    try:
+        return assistant.advise(body)
     except assistant.AssistantError as e:
         raise HTTPException(e.status, e.message) from e
 
