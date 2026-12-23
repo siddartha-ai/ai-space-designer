@@ -197,4 +197,4 @@ def test_commands_that_do_not_fit_the_design(scene):
 
 def test_the_catalogue_covers_the_instructions():
     assert len(CATALOG["furniture"]) > 90 and len(CATALOG["finishes"]) > 60
-    assert "## The catalogue" in assistant.instructions()
+    assert "## The catalogue" in assistant.instructions("instructions.md")
