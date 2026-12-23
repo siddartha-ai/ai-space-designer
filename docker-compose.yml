@@ -1,4 +1,4 @@
-# PostgreSQL for development. The full production setup is phase 10.
+# PostgreSQL for development only. The whole app on a server: deploy/compose.yml.
 services:
   db:
     image: postgres:16-alpine
