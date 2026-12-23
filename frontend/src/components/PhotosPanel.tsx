@@ -11,10 +11,11 @@ import {
   type SeenFinish,
   type Sure,
 } from '../engine/reading'
-import { KINDS, type Kind, type Scene } from '../engine/scene'
+import { KINDS, type Kind } from '../engine/scene'
 import { api, ApiError, messageOf, type Reference, type Subject } from '../lib/api'
 import { lookAt, type Mind } from '../lib/assistant'
 import { useEditor } from '../stores/editor'
+import { TryBar, useTrial } from './Trial'
 
 const SUBJECTS: [Subject, string][] = [
   ['room', 'A room'],
@@ -273,10 +274,9 @@ const count = (list: Kind[]) => {
 /** What was seen, what to take over, and a try-out in the real room before anything is kept. */
 function Proposal({ reading, room, mind }: { reading: Reading; room: string; mind: Mind }) {
   const there = partsIn(reading),
-    scene = useEditor((s) => s.scene)!,
-    before = useEditor((s) => s.before)
-  const { change, commit, cancel, flush } = useEditor.getState()
-  const mine = (before ?? scene).objects.filter((o) => o.room_id === room && !o.locked).length
+    { base, trial, ...t } = useTrial<{ left: Kind[] }>(),
+    trying = !!trial
+  const mine = base.objects.filter((o) => o.room_id === room && !o.locked).length
   const [choice, setChoice] = useState<Choice>({
       parts: there,
       // guesses are offered, but not taken over unasked
@@ -284,23 +284,13 @@ function Proposal({ reading, room, mind }: { reading: Reading; room: string; min
       clear: true,
       variant: 0,
     }),
-    [trial, setTrial] = useState<{ after: Scene; left: Kind[] } | null>(null),
-    [old, setOld] = useState(false),
     [kept, setKept] = useState(false)
-  // Escape, undo or a change by hand ends the try-out
-  const trying = !!trial && !!before && (scene === trial.after || (old && scene === before))
-  const live = useRef(false)
-  useEffect(() => {
-    live.current = trying
-  }, [trying])
-  useEffect(() => () => void (live.current && useEditor.getState().cancel()), [])
 
   const show = (next: Choice) => {
-    const base = useEditor.getState().before ?? useEditor.getState().scene!,
-      { scene: after, left } = applyReading(base, room, reading, next)
-    setTrial({ after, left })
-    setOld(false)
-    change(after, true)
+    void t.show((s) => {
+      const { scene, left } = applyReading(s, room, reading, next)
+      return { after: scene, left }
+    })
   }
   const pick = (part: Partial<Choice>) => {
     const next = { ...choice, ...part }
@@ -309,11 +299,6 @@ function Proposal({ reading, room, mind }: { reading: Reading; room: string; min
     if (trying) show(next)
   }
   const flip = <T,>(list: T[], v: T) => (list.includes(v) ? list.filter((x) => x !== v) : [...list, v])
-  const compare = (on: boolean) => {
-    if (!trial || !before) return
-    setOld(on)
-    change(on ? before : trial.after, true)
-  }
   const box = 'mt-1 size-4 shrink-0 accent-wine'
   return (
     <div className="space-y-4">
@@ -407,56 +392,26 @@ function Proposal({ reading, room, mind }: { reading: Reading; room: string; min
       )}
       <div className="sticky bottom-0 -mx-3 space-y-2 border-t border-line bg-white p-3">
         {trying ? (
-          <>
-            <p role="status" className="text-[15px]">
-              This is a try-out. Nothing is saved yet.
-              {trial.left.length > 0 && ` No room for: ${count(trial.left)}.`}
-            </p>
-            <div className="flex gap-2">
-              <button
-                className="btn-main flex-1 px-2"
-                onClick={() => {
-                  if (old) change(trial.after, true)
-                  commit()
-                  setTrial(null)
-                  setKept(true)
-                }}
-              >
-                Keep it
+          <TryBar
+            old={t.old}
+            note={trial.left.length > 0 ? `No room for: ${count(trial.left)}.` : ''}
+            onCompare={t.compare}
+            onDrop={t.drop}
+            onKeep={() => {
+              t.keep()
+              setKept(true)
+            }}
+          >
+            {choice.parts.includes('furniture') && there.includes('furniture') && (
+              <button className="min-h-10 text-wine underline" onClick={() => pick({ variant: choice.variant + 1 })}>
+                Other layout
               </button>
-              <button
-                className="btn-line flex-1 px-2"
-                onClick={() => {
-                  cancel()
-                  setTrial(null)
-                }}
-              >
-                Put it back
-              </button>
-            </div>
-            <div className="flex justify-between">
-              <button className="min-h-10 text-wine underline" aria-pressed={old} onClick={() => compare(!old)}>
-                {old ? 'See the new one' : 'See how it was'}
-              </button>
-              {choice.parts.includes('furniture') && there.includes('furniture') && (
-                <button className="min-h-10 text-wine underline" onClick={() => pick({ variant: choice.variant + 1 })}>
-                  Other layout
-                </button>
-              )}
-            </div>
-          </>
+            )}
+          </TryBar>
         ) : (
           <>
             {kept && <p role="status">Done. You can still undo it.</p>}
-            <button
-              className="btn-main w-full"
-              disabled={!choice.parts.length}
-              onClick={async () => {
-                commit()
-                await flush()
-                show(choice)
-              }}
-            >
+            <button className="btn-main w-full" disabled={!choice.parts.length} onClick={() => show(choice)}>
               Try it in the room
             </button>
           </>

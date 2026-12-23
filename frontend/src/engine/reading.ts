@@ -189,7 +189,7 @@ export function applyReading(
   return { scene, left }
 }
 /** The wall that the biggest piece stands against, or else the longest one. */
-function mainWall(s: Scene, id: string, variant: number): number {
+export function mainWall(s: Scene, id: string, variant: number): number {
   const room = s.rooms.find((r) => r.id === id)!,
     n = room.points.length
   const walls = room.points.map((a, i) => {
