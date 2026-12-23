@@ -10,13 +10,15 @@ from app.api.deps import CurrentUser, Db
 from app.models.tables import Project, Render, User
 from app.schemas.render import EngineOut, RenderIn, RenderOut
 from app.services import renders
+from app.services.quota import room_left
 
 router = APIRouter(tags=["renders"])
 ACTIVE = ("waiting", "queued", "running")
 MOST_ACTIVE, MOST_KEPT = 3, 100
 
 
-async def raw(request: Request) -> bytes:
+async def raw(_: CurrentUser, request: Request) -> bytes:
+    """The body as it is. The login comes first, so that strangers cannot fill the memory."""
     return await request.body()
 
 
@@ -56,6 +58,7 @@ def ask(project_id: uuid.UUID, body: RenderIn, user: CurrentUser, db: Db) -> Ren
         raise HTTPException(429, f"{MOST_ACTIVE} pictures are already on their way. Wait for one.")
     if (db.scalar(mine.where(Render.project_id == project.id)) or 0) >= MOST_KEPT:
         raise HTTPException(409, f"A project keeps {MOST_KEPT} pictures. Remove some first.")
+    room_left(db, project.owner_id)
     render = Render(
         project_id=project.id,
         name=body.name,

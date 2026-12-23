@@ -4,7 +4,7 @@ from typing import Annotated, Literal
 
 from fastapi import APIRouter, HTTPException, Query
 from sqlalchemy import delete, func, select
-from sqlalchemy.orm import joinedload
+from sqlalchemy.orm import contains_eager, joinedload
 
 from app.api.access import reach
 from app.api.deps import CurrentUser, Db
@@ -20,6 +20,7 @@ from app.schemas.api import (
     ProjectPatch,
 )
 from app.schemas.budget import Budget, BudgetPage
+from app.services.quota import one_more_project
 
 router = APIRouter(tags=["projects"])
 Search = Annotated[str, Query(max_length=120)]
@@ -124,6 +125,7 @@ def list_projects(
 
 @router.post("/projects", status_code=201)
 def create_project(body: ProjectIn, user: CurrentUser, db: Db) -> ProjectOut:
+    one_more_project(db, user.id)
     project = Project(
         owner_id=user.id, name=body.name, category=body.category, scene=body.scene.model_dump()
     )
@@ -188,6 +190,7 @@ def copy_project(project_id: uuid.UUID, user: CurrentUser, db: Db) -> ProjectOut
 
 
 def copy_for(db: Db, user: User, source: Project) -> Project:
+    one_more_project(db, user.id)
     copy = Project(
         owner_id=user.id,
         name=f"{source.name[:110]}, copy",
@@ -239,6 +242,7 @@ def list_designs(
     rows = db.scalars(
         select(Design)
         .join(Design.project)
+        .options(contains_eager(Design.project))
         .where(*match)
         .order_by(Design.created_at.desc(), Design.id)
         .limit(limit)

@@ -1,6 +1,6 @@
 import { useEffect, useRef } from 'react'
 import type { Surface } from '../engine/scene'
-import { paint } from '../engine/textures'
+import { paint } from '../engine/paint'
 
 /** A real sample of a finish, coloured by the same code that covers the 3D room. */
 export function Swatch({

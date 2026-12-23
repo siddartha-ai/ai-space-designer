@@ -1,24 +1,33 @@
 import hashlib
 import secrets
-import time
-from collections import defaultdict, deque
-from threading import Lock
+from datetime import UTC, datetime, timedelta
+from ipaddress import ip_address, ip_network
+from threading import BoundedSemaphore
 
 from argon2 import PasswordHasher
 from argon2.exceptions import InvalidHashError, VerifyMismatchError
+from fastapi import Request
+from sqlalchemy import delete, func, select
+from sqlalchemy.orm import Session
+
+from app.models.tables import Attempt
 
 _hasher = PasswordHasher()
 # Checked when the email is unknown, so both cases take about the same time.
 _DUMMY = _hasher.hash(secrets.token_hex(16))
+# Each check takes 64 MB of memory for a moment, so only a few happen at once.
+_room = BoundedSemaphore(4)
 
 
 def hash_password(password: str) -> str:
-    return _hasher.hash(password)
+    with _room:
+        return _hasher.hash(password)
 
 
 def verify_password(password: str, stored: str | None) -> bool:
     try:
-        return _hasher.verify(stored or _DUMMY, password) and stored is not None
+        with _room:
+            return _hasher.verify(stored or _DUMMY, password) and stored is not None
     except (VerifyMismatchError, InvalidHashError):
         return False
 
@@ -32,38 +41,49 @@ def token_hash(token: str) -> str:
 
 
 class RateLimiter:
-    """Counts hits per key in memory. One process only; see docs/ARCHITECTURE.md."""
+    """Counts tries per key in the database, so that all server processes count together.
 
-    def __init__(self, limit: int, window: float) -> None:
-        self.limit, self.window = limit, window
-        self._hits: dict[str, deque[float]] = defaultdict(deque)
-        self._lock = Lock()
+    Keys can hold an email or a network address, so only their hash is stored."""
 
-    def _trim(self, key: str) -> deque[float]:
-        hits, cutoff = self._hits[key], time.monotonic() - self.window
-        while hits and hits[0] < cutoff:
-            hits.popleft()
-        return hits
+    def __init__(self, name: str, limit: int, window: timedelta) -> None:
+        self.name, self.limit, self.window = name, limit, window
 
-    def blocked(self, key: str) -> bool:
-        with self._lock:
-            full = len(self._trim(key)) >= self.limit
-            if not self._hits[key]:
-                del self._hits[key]
-            return full
+    def _key(self, key: str) -> str:
+        return token_hash(f"{self.name}|{key}")
 
-    def hit(self, key: str) -> None:
-        with self._lock:
-            self._trim(key).append(time.monotonic())
+    def take(self, db: Session, key: str) -> bool:
+        """Counts one try. False when there were too many; that try is then not counted.
 
-    def clear(self, key: str | None = None) -> None:
-        with self._lock:
-            if key is None:
-                self._hits.clear()
-            else:
-                self._hits.pop(key, None)
+        Counting comes before looking, so many tries at the same moment cannot slip through.
+        This saves what is open in the session."""
+        now, hashed = datetime.now(UTC), self._key(key)
+        attempt = Attempt(key=hashed, until=now + self.window)
+        db.add(attempt)
+        db.commit()
+        count = select(func.count()).select_from(Attempt)
+        if (db.scalar(count.where(Attempt.key == hashed, Attempt.until > now)) or 0) <= self.limit:
+            return True
+        db.delete(attempt)
+        db.commit()
+        return False
+
+    def clear(self, db: Session, key: str) -> None:
+        db.execute(delete(Attempt).where(Attempt.key == self._key(key)))
+        db.commit()
 
 
-login_limiter = RateLimiter(limit=8, window=300)
-assistant_limiter = RateLimiter(limit=40, window=600)
-reset_limiter = RateLimiter(limit=5, window=3600)
+SHORT, HOUR, DAY = timedelta(minutes=5), timedelta(hours=1), timedelta(days=1)
+login_limiter = RateLimiter("login", 8, SHORT)
+# one address that tries many accounts
+login_from_limiter = RateLimiter("login from", 100, SHORT)
+reset_limiter = RateLimiter("reset", 5, HOUR)
+
+
+def came_from(request: Request) -> str:
+    """The network address of a visitor. An IPv6 connection has many, so its network counts."""
+    host = request.client.host if request.client else "-"
+    try:
+        ip = ip_address(host)
+    except ValueError:
+        return host
+    return str(ip_network((ip, 64), strict=False)) if ip.version == 6 else host
