@@ -5,11 +5,13 @@ import { ChatPanel } from '../components/ChatPanel'
 import { Dialog } from '../components/Dialog'
 import { Library } from '../components/Library'
 import { PhotosPanel } from '../components/PhotosPanel'
+import { WalkBar } from '../components/WalkBar'
 import { PlanEditor, type Tool } from '../components/PlanEditor'
 import { Properties } from '../components/Properties'
 import { Room3D } from '../components/Room3D'
 import type { Stage } from '../engine/exportScene'
 import type { CameraView, Edit3D } from '../engine/SceneView'
+import type { Drive } from '../engine/Walker'
 import type { Shot } from '../engine/shoot'
 import { area, inside, problems, worldPoints } from '../engine/geometry'
 import * as plan from '../engine/plan'
@@ -36,6 +38,7 @@ const VIEWS: [CameraView, string][] = [
   ['cutaway', 'Outside'],
   ['top', 'From above'],
   ['inside', 'Inside'],
+  ['walk', 'Walk'],
 ]
 const TOOLS: [Tool, string][] = [
   ['select', 'Select'],
@@ -223,13 +226,17 @@ function Editor() {
     [dialog, setDialog] = useState<'details' | 'version' | null>(null),
     [toast, setToast] = useState(''),
     [render, setRender] = useState<{ onScreen: { shot: Shot; view: CameraView } | null } | null>(null)
+  // a walk: where it began, the room the person is in now, and how the arrows on the screen are held
+  const [walk, setWalk] = useState({ start: { room: '', n: 0 }, here: '', full: false }),
+    drive = useRef<Drive>({ x: 0, z: 0 }),
+    walking = mode === '3d' && view === 'walk'
   const stage = useRef<Stage | null>(null),
     keepStage = useCallback((s: Stage | null) => {
       stage.current = s
     }, [])
   const rooms = scene.rooms.filter((r) => r.level === level),
     wrong = problems(scene)
-  const all = whole && view !== 'inside' && scene.levels.length > 1
+  const all = whole && view !== 'inside' && view !== 'walk' && scene.levels.length > 1
   // the room to stand in: the picked one, otherwise the biggest on this floor
   const near =
     selection?.type === 'room' || selection?.type === 'wall'
@@ -242,6 +249,24 @@ function Editor() {
     [...rooms].sort(
       (a, b) => Number(a.use === 'hallway') - Number(b.use === 'hallway') || area(b.points) - area(a.points),
     )[0]
+
+  const enter = (room: string) => setWalk((w) => ({ start: { room, n: w.start.n + 1 }, here: room, full: false }))
+  /** Changes the view. After a walk, editing goes on in the room where it ended. */
+  const look = (v: CameraView) => {
+    if (v === 'walk') {
+      if (!stand) return setToast('Add a room first.')
+      select(null)
+      setMeasuring(false)
+      enter(stand.id)
+    } else if (walking) leaveAt()
+    setView(v)
+  }
+  const leaveAt = () => {
+    const r = scene.rooms.find((x) => x.id === walk.here)
+    if (!r) return
+    setLevel(r.level)
+    select({ type: 'room', id: r.id })
+  }
 
   /** Puts furniture at a point on the plan, or at a good place in the room that is picked. */
   const add = (kind: Kind, at?: Point) => {
@@ -379,6 +404,7 @@ function Editor() {
               key={m}
               aria-pressed={mode === m}
               onClick={() => {
+                if (walking && m === '2d') look('cutaway')
                 setMode(m)
                 pickTool('select')
               }}
@@ -448,26 +474,28 @@ function Editor() {
               <>
                 <div role="group" aria-label="Camera" className="mr-auto flex flex-wrap gap-0.5">
                   {VIEWS.map(([v, n]) => (
-                    <button key={v} aria-pressed={view === v} onClick={() => setView(v)} className={tab}>
+                    <button key={v} aria-pressed={view === v} onClick={() => look(v)} className={tab}>
                       {n}
                     </button>
                   ))}
                 </div>
-                {scene.levels.length > 1 && view !== 'inside' && (
+                {scene.levels.length > 1 && (view === 'cutaway' || view === 'top') && (
                   <Toggle on={whole} set={setWhole}>
                     All floors
                   </Toggle>
                 )}
-                {view !== 'inside' && (
+                {(view === 'cutaway' || view === 'top') && (
                   <Toggle on={low} set={setLow}>
                     Low walls
                   </Toggle>
                 )}
-                <button aria-pressed={measuring} onClick={() => setMeasuring(!measuring)} className={tab}>
-                  Measure
-                </button>
+                {view !== 'walk' && (
+                  <button aria-pressed={measuring} onClick={() => setMeasuring(!measuring)} className={tab}>
+                    Measure
+                  </button>
+                )}
                 <PictureQuality />
-                <button className={step} onClick={() => setReset((n) => n + 1)}>
+                <button className={step} onClick={() => (walking ? enter(walk.start.room) : setReset((n) => n + 1))}>
                   Reset camera
                 </button>
               </>
@@ -483,23 +511,46 @@ function Editor() {
                 onHint={setHint}
                 onDrop={add}
               />
-            ) : rooms.length || all ? (
-              <Room3D
-                scene={scene}
-                level={all ? 'all' : level}
-                view={view}
-                low={low}
-                room={stand?.id}
-                reset={reset}
-                selected={selection}
-                onSelect={select}
-                edit={{ ...edit, drop: add }}
-                measuring={measuring}
-                onStage={keepStage}
-                label={`${project.name} in 3D. Drag to turn it.`}
-              >
-                <p className="absolute inset-0 grid place-items-center text-ink">Loading the 3D view…</p>
-              </Room3D>
+            ) : rooms.length || all || walking ? (
+              <>
+                <Room3D
+                  scene={scene}
+                  level={all ? 'all' : level}
+                  view={view}
+                  low={low}
+                  room={walking ? walk.here : stand?.id}
+                  walk={
+                    walking
+                      ? {
+                          start: walk.start,
+                          drive,
+                          onRoom: (here) => setWalk((w) => ({ ...w, here })),
+                          onFull: () => setWalk((w) => ({ ...w, full: true })),
+                        }
+                      : undefined
+                  }
+                  reset={reset}
+                  selected={selection}
+                  onSelect={select}
+                  edit={{ ...edit, drop: add }}
+                  measuring={measuring}
+                  onStage={keepStage}
+                  label={walking ? `Walking through ${project.name}` : `${project.name} in 3D. Drag to turn it.`}
+                >
+                  <p className="absolute inset-0 grid place-items-center text-ink">Loading the 3D view…</p>
+                </Room3D>
+                {walking && (
+                  <WalkBar
+                    rooms={scene.rooms}
+                    levels={scene.levels}
+                    here={walk.here}
+                    full={walk.full}
+                    drive={drive}
+                    onGo={enter}
+                    onLeave={() => look('cutaway')}
+                  />
+                )}
+              </>
             ) : (
               <p className="absolute inset-0 grid place-items-center p-6 text-center text-ink">
                 This floor is empty. Add a room, or draw one in the 2D plan.
@@ -544,7 +595,7 @@ function Editor() {
           <RenderPanel
             scene={scene}
             projectId={project.id}
-            roomId={stand.id}
+            roomId={walking ? walk.here : stand.id}
             onScreen={render.onScreen}
             onClose={() => setRender(null)}
           />

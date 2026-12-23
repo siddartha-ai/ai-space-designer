@@ -124,6 +124,10 @@ The order follows the 40-prompt plan; see `PROJECT_STATUS.md` for progress.
 - `engine/Look.tsx` holds the light and the soft shading. three.js has no ready-made pass that works with this version, so the shading is a small one of our own.
 - `engine/quality.ts` picks the quality. Computers without a graphics card start on Fast.
 
+## How walking works
+
+`engine/walk.ts` turns the design into lines that stop a person (walls with their doors cut out, inside walls, furniture outlines) and grounds with a height (floors with their stair holes, stairs). It has no 3D code, so tests can walk through whole buildings; one checks that every room of a generated home, hotel and office can be reached. `engine/Walker.tsx` reads the keys and moves the camera.
+
 ## How a rendered picture is made
 
 ```
