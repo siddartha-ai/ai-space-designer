@@ -7,7 +7,7 @@ import { carryOutAll } from './commands'
 import { area } from './geometry'
 import { KINDS, type Category, type Kind, type Room, type Scene, type SceneObject } from './scene'
 import { clothOf, restyle, STYLES, type StyleKey } from './styles'
-import { has, roleOf, spaceOf, stands, useOf, type Use } from './use'
+import { has, roleOf, spaceOf, stands, purposeOf, type Use } from './use'
 
 /** Ways to light a room, one for each of the three */
 const LIGHTS = {
@@ -68,7 +68,7 @@ const mainOf = (list: SceneObject[]) =>
 function wishesOf(s: Scene, room: Room, category: Category): Wish[] {
   const mine = s.objects.filter((o) => o.room_id === room.id)
   if (!mine.some(stands)) {
-    const use = useOf(s, room, category),
+    const use = purposeOf(s, room, category),
       like = ({ bedroom: 'room', living: 'living', eating: /cafe|restaurant/.test(category) ? category : 'dining', work: category === 'office' ? 'office' : 'study' } as const)[use as 'bedroom'] // prettier-ignore
     return (USUAL[like as Category] ?? []).map(([kind, count]) => ({ kind, count }))
   }
@@ -93,7 +93,7 @@ const side = (room: Room, o: SceneObject) => {
 
 export function propose(s: Scene, roomId: string, category: Category, round = 0): Proposal[] {
   const room = s.rooms.find((r) => r.id === roomId)!,
-    use = useOf(s, room, category),
+    use = purposeOf(s, room, category),
     sets = SETS[use],
     looks = sets[round % sets.length],
     base = wishesOf(s, room, category),

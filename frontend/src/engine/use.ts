@@ -30,7 +30,7 @@ export const has = (list: SceneObject[], ...roles: Role[]) => list.filter((o) =>
 
 export type Use = 'bedroom' | 'living' | 'eating' | 'work' | 'wet' | 'kitchen' | 'hall' | 'other'
 /** Its name says it best, then what stands in it, then what the project is. */
-export function useOf(s: Scene, room: Room, category: Category): Use {
+export function purposeOf(s: Scene, room: Room, category: Category): Use {
   const name = room.name.toLowerCase(),
     here = s.objects.filter((o) => o.room_id === room.id)
   if (room.use === 'hallway' || /\b(hall|hallway|corridor|landing|entrance)\b/.test(name)) return 'hall'
