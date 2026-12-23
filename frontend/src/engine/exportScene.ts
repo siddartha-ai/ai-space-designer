@@ -9,6 +9,8 @@ export interface Stage {
   scene: THREE.Scene
   camera: THREE.PerspectiveCamera
   gl: THREE.WebGLRenderer
+  /** The view as it is on screen, as a PNG picture this many pixels wide */
+  picture?: (width: number) => Promise<Blob>
 }
 const lin = (v: number) => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4),
   gamma = (v: number) => (v <= 0.0031308 ? v * 12.92 : 1.055 * v ** (1 / 2.4) - 0.055)

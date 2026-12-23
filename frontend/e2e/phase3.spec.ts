@@ -100,11 +100,11 @@ test('a picture: choose camera, light and quality, render, find it again, downlo
   await panel.getByLabel('Size').selectOption('Small, 1280')
   await panel.getByRole('button', { name: 'Preview', exact: true }).click()
   await panel.getByRole('button', { name: 'Render', exact: true }).click()
-  await expect(panel.getByRole('link', { name: 'Download' })).toBeVisible({ timeout: 60_000 })
+  await expect(panel.getByRole('button', { name: 'Download' })).toBeVisible({ timeout: 60_000 })
   await expect(panel.getByText('1280 × 720, preview quality')).toBeVisible()
   const [file] = await Promise.all([
     page.waitForEvent('download'),
-    panel.getByRole('link', { name: 'Download' }).click(),
+    panel.getByRole('button', { name: 'Download' }).click(),
   ])
   expect(file.suggestedFilename()).toContain('evening, lamps on.jpg')
 

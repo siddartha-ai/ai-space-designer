@@ -44,6 +44,7 @@ class Project(Base):
     name: Mapped[str] = mapped_column(String(120))
     category: Mapped[str] = mapped_column(String(20))
     scene: Mapped[dict] = mapped_column(JSONB)
+    budget: Mapped[dict | None] = mapped_column(JSONB)
     created_at: Mapped[datetime] = created()
     updated_at: Mapped[datetime] = created()
     deleted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))

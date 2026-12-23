@@ -1,9 +1,10 @@
 // Stands in for the server in the website-only preview. Work stays in this browser and nowhere else.
+import { PLAIN_BUDGET, type Budget } from '../engine/budget'
 import type { api as Api, Design, Project, Reference, Render, User } from './api'
 
 const KEY = 'space-designer-preview'
 interface Store {
-  projects: (Project & { deleted?: boolean })[]
+  projects: (Project & { deleted?: boolean; budget?: Budget })[]
   designs: Design[]
 }
 let store: Store = { projects: [], designs: [] }
@@ -22,7 +23,7 @@ const keep = () => {
 const now = () => new Date().toISOString(),
   copy = <T>(v: T): T => structuredClone(v)
 /** Pictures are too big for the browser's small store: they last until the page is closed. */
-const pictures = new Map<string, { render: Render; url?: string }>()
+const pictures = new Map<string, { render: Render; url?: string; file?: Blob }>()
 const examples = new Map<string, { reference: Reference; url: string }>()
 const user: User = { id: 'preview', name: 'Preview', email: '', created_at: now() }
 const has = (name: string, q?: string) => name.toLowerCase().includes((q ?? '').toLowerCase())
@@ -64,6 +65,12 @@ export function demoApi(fail: (status: number, message: string) => Error): typeo
       const p = Object.assign(project(id), copy(b), { updated_at: now() })
       keep()
       return copy(p)
+    },
+    budget: async (id) => copy(project(id).budget ?? PLAIN_BUDGET),
+    saveBudget: async (id, b) => {
+      project(id).budget = copy(b)
+      keep()
+      return copy(b)
     },
     deleteProject: async (id) => {
       project(id).deleted = true
@@ -165,6 +172,7 @@ export function demoApi(fail: (status: number, message: string) => Error): typeo
     },
     sendPicture: async (id, picture) => {
       const p = pictures.get(id)!
+      p.file = picture
       p.url = URL.createObjectURL(picture)
       p.render = { ...p.render, status: 'done', progress: 1 }
       return p.render
@@ -173,6 +181,11 @@ export function demoApi(fail: (status: number, message: string) => Error): typeo
     deleteRender: async (id) => {
       URL.revokeObjectURL(pictures.get(id)?.url ?? '')
       pictures.delete(id)
+    },
+    pictureFile: async (id) => {
+      const file = pictures.get(id)?.file
+      if (!file) throw fail(404, 'This picture does not exist.')
+      return file
     },
     pictureUrl: (id) => pictures.get(id)?.url ?? '',
   }

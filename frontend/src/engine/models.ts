@@ -4,7 +4,7 @@ import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.j
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
 import PRODUCTS from './products.json'
 import { print } from './print'
-import { arrived, finish, picture } from './textures'
+import { arrived, finish, picture, track } from './textures'
 
 export type ModelName =
   'potted-plant' | 'flowers' | 'pillow' | 'basket' | 'books' | 'mug' | 'vase' | 'small-plant' | 'cactus'
@@ -77,6 +77,7 @@ function load(name: ModelName | ProductName) {
         return null
       },
     )
+    void track(p)
     waiting.set(name, p)
   }
   return p

@@ -145,9 +145,26 @@ The pictures also got better: oak with richer grain, a marble slab with angular 
 - Curtains give way. Low things such as rugs are walked over.
 - Walking was tried only with software drawing, which is slow. How smooth it is on a real graphics card is not known.
 
+## Done: phase 8, quantities, budget and downloads
+
+| Prompt | State |
+|---|---|
+| 28 Quantities | The Budget window: floor, wall and ceiling areas, tiles, paint, wallpaper, skirting, doors and windows. Wastage, coats, coverage and roll size can be changed; every quantity can be typed over |
+| 29 Budget | Furniture and lighting with sizes and counts, own prices, extra costs, totals by category, a limit. **No prices are made up: they all start empty**, and the total says how many are missing |
+| 30 Downloads | Floor plan to scale on A4 with sizes, project summary, material list and furniture list as PDF; the budget as CSV; the view as PNG up to 4K; finished renders as JPG; the whole building as GLB; the design as JSON |
+
+### Limits
+
+- Quantities are approximate. Grout, glue, fittings, pattern matching and how tiles are cut in corners are not counted.
+- Currency is only a label. Nothing is converted and no shop is connected.
+- In PDFs, letters outside Western European alphabets are small pictures, so they cannot be searched or copied.
+- A design file (JSON) cannot be opened in the app again yet.
+- In the preview inside Claude the 3D file comes in a zip file, because Claude does not save GLB files directly.
+
 ## Checked
 
-- 91 server tests, 81 website tests and 21 browser tests pass (the browser tests cover phases 1 to 7). Type check, lint and formatting pass.
+- 99 server tests, 91 website tests and 23 browser tests pass (the browser tests cover phases 1 to 8). Type check, lint and formatting pass.
+- Downloads were opened again: PDFs with pdf-lib and looked at as pictures, also with a Hindi name and ₹; the GLB of a two-floor house in Blender, at its right size.
 - The browser test of the Render panel uses a stand-in for Blender. Real Cycles pictures were made separately, through the app's own server: the oak room at 1920x1080 High (about 9 minutes on 4 processor cores), the blue room at 1920x1080 High (about 6 minutes) and at 1500x1500 High (under 2 minutes).
 - The six pictures on the front page are Cycles renders of rooms made with this app.
 - Compared with the oak and marble target picture, ours still falls short: the garden and house look computer-made, the bedding has less detail than real linen, the flowers are small, and the room has fewer small things in it.
@@ -167,4 +184,4 @@ The pictures also got better: oak with richer grain, a marble slab with angular 
 
 ## Next
 
-Phase 8: quantities, a furniture and budget list, and exports.
+Phase 9: password reset and profile, versions, sharing.
