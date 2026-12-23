@@ -7,7 +7,9 @@ const DATABASE_URL = process.env.TEST_DATABASE_URL ?? 'postgresql+psycopg://spac
 
 export default defineConfig({
   testDir: 'e2e',
-  timeout: 45_000,
+  // 3D is drawn without a graphics card on test machines, which keeps the page busy for seconds at a time
+  timeout: 120_000,
+  expect: { timeout: 20_000 },
   fullyParallel: true,
   workers: 2,
   use: {
