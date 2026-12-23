@@ -1,5 +1,6 @@
 // Turns what the 3D view shows into one GLB file, for the render server and for the light tracer.
 import * as THREE from 'three'
+import { fullOf } from './detail'
 import PRODUCTS from './products.json'
 import { GLTFExporter } from 'three/examples/jsm/exporters/GLTFExporter.js'
 
@@ -79,7 +80,7 @@ export function solids(scene: THREE.Scene): THREE.Group {
       // things that are drawn without light are marks, not part of the room
       if (!list.some((m) => m instanceof THREE.MeshBasicMaterial || m instanceof THREE.ShaderMaterial)) {
         const m = new THREE.Mesh(
-          o.geometry,
+          fullOf(o.geometry),
           Array.isArray(o.material) ? list.map((x) => bake(x, lamp)) : bake(o.material, lamp),
         )
         m.matrixAutoUpdate = false

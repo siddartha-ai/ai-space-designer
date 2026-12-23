@@ -113,6 +113,7 @@ The pictures also got better: oak with richer grain, a marble slab with angular 
 - Lists show up to 100 items; search finds the rest.
 - Prices are not decided; the pricing section says so.
 - Runs on your own computer only; hosting is phase 10. Not checked for production use.
+- Designs with more than 30 pieces of furniture in view are drawn with simpler shapes from outside, to stay smooth. Pictures keep full detail.
 - 3D speed was checked only with software rendering, not on a real graphics card.
 
 ## Next
