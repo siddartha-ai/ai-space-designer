@@ -12,6 +12,7 @@ dependencies = [
   "pydantic-settings>=2.16,<3",
   "argon2-cffi>=25.1",
   "anthropic>=2.25,<3",
+  "pillow>=11",
 ]
 [project.optional-dependencies]
 dev = ["pytest>=9", "httpx>=0.29", "ruff>=0.17"]

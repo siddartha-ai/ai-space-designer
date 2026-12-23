@@ -7,7 +7,7 @@ from fastapi.responses import JSONResponse
 from sqlalchemy import text
 from sqlalchemy.exc import OperationalError, SQLAlchemyError
 
-from app.api import assistant, auth, projects, renders
+from app.api import assistant, auth, projects, references, renders
 from app.core.config import get_settings
 from app.core.db import engine
 from app.services import renders as queue
@@ -46,8 +46,11 @@ async def guard(request: Request, call_next):
         if origin and origin.rstrip("/") not in settings.origins:
             return problem(403, "This request came from a site that is not allowed.")
         size = request.headers.get("content-length")
-        big = request.method == "PUT" and request.url.path.startswith("/api/renders/")
-        most = settings.max_model_bytes if big else settings.max_body_bytes
+        path, most = request.url.path, settings.max_body_bytes
+        if request.method == "PUT" and path.startswith("/api/renders/"):
+            most = settings.max_model_bytes
+        elif request.method == "POST" and path.endswith("/references"):
+            most = settings.max_picture_bytes
         if request.headers.get("transfer-encoding") or (
             size and (not size.isdigit() or int(size) > most)
         ):
@@ -91,3 +94,4 @@ app.include_router(auth.router, prefix="/api")
 app.include_router(projects.router, prefix="/api")
 app.include_router(renders.router, prefix="/api")
 app.include_router(assistant.router, prefix="/api")
+app.include_router(references.router, prefix="/api")

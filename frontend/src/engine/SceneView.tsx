@@ -191,6 +191,9 @@ function Facing({
   )
 }
 
+/** Seen from outside, pictures and curtains go away together with their wall. */
+const withWall = (k: Kind) => hangs(k) || k === 'curtain' || k === 'sheer'
+
 /* ---------- walls ---------- */
 /** Frame, glass or door in a hole. The origin is the bottom middle of the hole, on the inside face of the wall. */
 function Joinery({
@@ -874,8 +877,8 @@ const Item = memo(function Item({
         onClick={onSelect && ((e) => choose(e, () => onSelect({ type: 'object', id: o.id })))}
         onPointerDown={grab || undefined}
       >
-        {hangs(o.kind) ? (
-          <Facing out={[-Math.sin(r), -Math.cos(r)]} on={!inside} position={[0, 0, 0]} rotation={r}>
+        {withWall(o.kind) ? (
+          <Facing out={[-Math.sin(r), -Math.cos(r)]} on={!inside} position={[0, hung, 0]} rotation={r}>
             <group scale={scale}>{body}</group>
           </Facing>
         ) : (
@@ -1207,7 +1210,7 @@ export default function SceneView({
             <group key={r.id} position={[r.x, y, r.z]}>
               <RoomShell room={r} {...common} />
               {scene.objects
-                .filter((o) => o.room_id === r.id && !(cut && hangs(o.kind)))
+                .filter((o) => o.room_id === r.id && !(cut && withWall(o.kind)))
                 .map((o) => (
                   <Item
                     key={o.id}
