@@ -18,6 +18,10 @@ class Settings(BaseSettings):
     render_minutes: int = 120
     # processor threads for one picture. 0: all of them
     render_threads: int = 0
+    # The AI assistant (Claude). Empty: the website reads simple requests by itself.
+    anthropic_api_key: str = ""
+    anthropic_base_url: str = ""
+    assistant_model: str = "claude-opus-5-6"
 
     @property
     def origins(self) -> list[str]:
