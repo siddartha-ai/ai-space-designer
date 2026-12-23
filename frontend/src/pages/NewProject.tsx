@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router'
 import { AppHeader } from '../components/AppHeader'
+import { Describe } from '../components/Describe'
 import { LengthField } from '../components/LengthField'
 import { PlanThumb } from '../components/PlanThumb'
 import {
@@ -114,6 +115,12 @@ export default function NewProject() {
             <h2 ref={heading} tabIndex={-1} className="text-2xl outline-none">
               {['What are you designing?', 'What should it be called?', 'How big is it?', 'Ready to create'][step]}
             </h2>
+            {step === 0 && (
+              <div className="mt-5">
+                <Describe units={units} busy={busy} onCreate={(p) => void create(p)} />
+                <h3 className="mt-8 text-xl">Or set it up step by step</h3>
+              </div>
+            )}
             {step === 0 && (
               <fieldset className="mt-5">
                 <legend className="sr-only">Kind of space</legend>
