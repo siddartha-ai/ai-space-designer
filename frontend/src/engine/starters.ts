@@ -1,7 +1,9 @@
 // First layouts for new projects: how a floor is divided, and what stands in each room.
 import { boundsOf, edges, holesIn, rect, stairPlan, WALL, SLAB, worldPoints } from './geometry'
-import { addOpening, fitsIn, footprint, levelName } from './plan'
+import { addOpening, doorways, fitsIn, footprint, levelName } from './plan'
 import {
+  hangs,
+  offFloor,
   surface,
   type Category,
   type Kind,
@@ -28,44 +30,53 @@ const grid = (L: number, zFrom: number, zTo: number, cellX: number, cellZ: numbe
 const LAYOUTS = {
   bedroom: (L, W) => [
     ['bed', 0, -W / 2 + 1.15],
-    ['rug', 0, -W / 2 + 2.1],
-    ['nightstand', -1.25, -W / 2 + 0.3],
-    ['nightstand', 1.25, -W / 2 + 0.3],
-    ['art', 0, -W / 2, 0, 1.75],
-    ['wardrobe', L / 2 - 0.33, -W / 2 + 1.45, -90],
-    ['plant', -L / 2 + 0.4, W / 2 - 0.45],
+    ['creamrug', 0, -W / 2 + 2],
+    ['nightstand', -1.2, -W / 2 + 0.23],
+    ['nightstand', 1.2, -W / 2 + 0.23],
+    ['seaart', 0, -W / 2, 0, 1.95],
+    ['wardrobe', L / 2 - 0.28, -W / 2 + 1.35, -90],
+    ['pendant', 0, -W / 2 + 2.6],
+    ['dresser', -L / 2 + 0.28, 0.5, 90],
+    ['mirror', -L / 2, 0.5, 90, 1.5],
+    ['plant', -L / 2 + 0.45, W / 2 - 0.45],
   ],
   living: (L, W) => [
-    ['sofa', 0, -W / 2 + 0.55],
-    ['art', 0, -W / 2, 0, 1.75],
+    ['sofa', 0, -W / 2 + 0.52],
+    ['abstractart', -0.4, -W / 2, 0, 1.75],
+    ['goldart', 0.45, -W / 2, 0, 1.75],
     ['rug', 0, -W / 2 + 1.75],
-    ['coffeetable', 0, -W / 2 + 1.7],
+    ['coffeetable', 0, -W / 2 + 1.75],
     ['armchair', -L / 2 + 0.75, -W / 2 + 1.9, 70],
-    ['tv', 0, W / 2 - 0.3, 180],
+    ['tv', 0, W / 2 - 0.27, 180],
     ['plant', L / 2 - 0.45, -W / 2 + 0.45],
     ['lamp', -1.5, -W / 2 + 0.35],
     ['shelf', L / 2 - 0.25, 0.4, -90],
+    ['pendant', 0, -W / 2 + 1.75],
   ],
   guest: (L, W) => [
-    ['bed', -0.3, -W / 2 + 1.15],
-    ['nightstand', -1.55, -W / 2 + 0.3],
-    ['nightstand', 0.95, -W / 2 + 0.3],
-    ['art', -0.3, -W / 2, 0, 1.75],
-    ['rug', -0.3, -W / 2 + 2.3],
+    ['velvetbed', -0.3, -W / 2 + 1.18],
+    ['nightstand', -1.45, -W / 2 + 0.23],
+    ['nightstand', 0.85, -W / 2 + 0.23],
+    ['seaart', -0.3, -W / 2, 0, 1.85],
+    ['creamrug', -0.3, -W / 2 + 2.1],
     ['desk', L / 2 - 0.65, W / 2 - 1.1, -90],
     ['armchair', -L / 2 + 0.65, W / 2 - 0.8, 120],
-    ['wardrobe', L / 2 - 0.4, -W / 2 + 1.1, -90],
-    ['lamp', -L / 2 + 0.35, -W / 2 + 0.35],
+    ['wardrobe', L / 2 - 0.28, -W / 2 + 1.1, -90],
+    ['lamp', -L / 2 + 0.38, -W / 2 + 0.38],
+    ['globes', -0.3, 0.6],
   ],
   cafe: (L, W) => {
     const out: Item[] = [
       ['counter', -L / 2 + 2.1, -W / 2 + 1.25],
-      ['shelf', -L / 2 + 1.4, -W / 2 + 0.2],
-      ['shelf', -L / 2 + 2.6, -W / 2 + 0.2],
+      ['shelf', -L / 2 + 1.4, -W / 2 + 0.25],
+      ['shelf', -L / 2 + 2.6, -W / 2 + 0.25],
       ['art', L / 2 - 1.6, -W / 2, 0, 1.7],
+      ['roundstool', -L / 2 + 1.3, -W / 2 + 1.95, 180],
+      ['roundstool', -L / 2 + 2.1, -W / 2 + 1.95, 180],
+      ['roundstool', -L / 2 + 2.9, -W / 2 + 1.95, 180],
       ['plant', L / 2 - 0.45, -W / 2 + 0.45],
     ]
-    for (const [x, z, row] of grid(L - 0.6, -W / 2 + 2.15, W / 2 - 0.2, 2.15, 1.3)) {
+    for (const [x, z, row] of grid(L - 0.6, -W / 2 + 2.35, W / 2 - 0.2, 2.15, 1.3)) {
       out.push(['cafeset', x, z])
       if (row === 1) out.push(['pendant', x, z])
     }
@@ -76,41 +87,45 @@ const LAYOUTS = {
       ['counter', L / 2 - 2, -W / 2 + 0.6, 0, 0, '#254a47'],
       ['plant', -L / 2 + 0.45, -W / 2 + 0.45],
       ['plant', -L / 2 + 0.45, W / 2 - 0.45],
-      ['art', -2.6, -W / 2, 0, 1.8, '#c98645'],
-      ['art', -0.9, -W / 2, 0, 1.8, '#254a47'],
+      ['goldart', -2.6, -W / 2, 0, 1.8],
+      ['abstractart', -1.6, -W / 2, 0, 1.8],
+      ['goldart', -0.6, -W / 2, 0, 1.8],
     ]
-    for (const [x, z] of grid(L - 1, -W / 2 + 1.5, W / 2 - 0.3, 2.9, 2.4)) out.push(['dining', x, z], ['pendant', x, z])
+    for (const [x, z] of grid(L - 1, -W / 2 + 1.5, W / 2 - 0.3, 2.9, 2.4))
+      out.push(['dining', x, z], ['barlight', x, z])
     return out
   },
   office: (L, W) => {
     const out: Item[] = [
-      ['shelf', -L / 2 + 0.8, -W / 2 + 0.2],
-      ['shelf', -L / 2 + 1.95, -W / 2 + 0.2],
+      ['shelf', -L / 2 + 0.8, -W / 2 + 0.25],
+      ['shelf', -L / 2 + 1.95, -W / 2 + 0.25],
       ['plant', L / 2 - 0.45, -W / 2 + 0.45],
-      ['sofa', L / 2 - 2.4, -W / 2 + 0.55, 0, 0, '#3d5a56'],
-      ['art', L / 2 - 2.4, -W / 2, 0, 1.75, '#c98645'],
+      ['loveseat', L / 2 - 2.4, -W / 2 + 0.5],
+      ['abstractart', L / 2 - 2.4, -W / 2, 0, 1.75],
       ['lamp', L / 2 - 1, -W / 2 + 0.35],
     ]
     for (const [x, z] of grid(L - 0.8, -W / 2 + 1.7, W / 2 - 0.4, 1.75, 1.9)) out.push(['desk', x, z])
     return out
   },
   study: (L, W) => [
-    ['desk', 0, -W / 2 + 0.75],
-    ['art', 0, -W / 2, 0, 1.75, '#c98645'],
+    ['desk', 0, -W / 2 + 0.65],
+    ['leafart', -0.3, -W / 2, 0, 1.75],
+    ['leafart', 0.3, -W / 2, 0, 1.75],
     ['shelf', -L / 2 + 0.25, 0, 90],
     ['loungechair', L / 2 - 0.7, W / 2 - 0.75, -140],
     ['plant', L / 2 - 0.4, -W / 2 + 0.4],
   ],
   dining: (L, W) => [
     ['dining', 0, -W / 2 + 1.6],
-    ['pendant', 0, -W / 2 + 1.6],
-    ['art', 0, -W / 2, 0, 1.75, '#c98645'],
-    ['shelf', -L / 2 + 0.25, 0, 90],
+    ['chandelier', 0, -W / 2 + 1.6],
+    ['goldart', 0, -W / 2, 0, 1.75],
+    ['weavesideboard', -L / 2 + 0.26, 0, 90],
+    ['roundmirror', -L / 2, 0, 90, 1.6],
     ['plant', L / 2 - 0.4, -W / 2 + 0.4],
   ],
   reception: (L, W) => [
     ['counter', 0, -W / 2 + 1.2],
-    ['art', 0, -W / 2, 0, 1.75],
+    ['clock', 0, -W / 2, 0, 1.85],
     ['plant', -L / 2 + 0.4, -W / 2 + 0.4],
     ['loungechair', -L / 2 + 0.7, W / 2 - 0.8, 120],
     ['loungechair', L / 2 - 0.7, W / 2 - 0.8, -120],
@@ -317,7 +332,6 @@ export function buildScene(b: Brief): { scene: Scene; error: null } | { scene: n
   return { scene: { ...s, objects: clearDoors(s) }, error: null }
 }
 
-const FLAT = new Set<Kind>(['rug', 'pendant', 'art'])
 const hits = (a: Point[], b: Point[], gap = 0) => {
   const p = boundsOf(a),
     q = boundsOf(b)
@@ -340,30 +354,15 @@ function furnish(s: Scene, id: string, layout: LayoutKey, flip: boolean) {
       rotation: flip ? (rotation + 180) % 360 : rotation,
       color: color ?? null,
     }
-    if (kind === 'art' ? Math.abs(x) + 0.5 > (x1 - x0) / 2 : !fitsIn(room.points, o)) continue
-    if (!FLAT.has(kind) && placed.some((q) => !FLAT.has(q.kind) && hits(footprint(o), footprint(q), -0.02))) continue
+    if (hangs(kind) ? !rotation && Math.abs(x) + 0.5 > (x1 - x0) / 2 : !fitsIn(room.points, o)) continue
+    if (!offFloor(kind) && placed.some((q) => !offFloor(q.kind) && hits(footprint(o), footprint(q), -0.02))) continue
     placed.push(o)
   }
   s.objects.push(...placed)
 }
-/** The floor in front of each door, on both sides, in room coordinates. */
-function doorways(s: Scene, room: Room): Point[][] {
-  return room.points.flatMap((_, i) =>
-    holesIn(s, room, i)
-      .filter((h) => h.opening.kind !== 'window')
-      .map((h) => {
-        const e = edges(room.points)[i],
-          at = (d: number, n: number): Point => [
-            e.a[0] + e.dir[0] * d - e.out[0] * n,
-            e.a[1] + e.dir[1] * d - e.out[1] * n,
-          ]
-        return [at(h.from, 0), at(h.to, 0), at(h.to, 0.85), at(h.from, 0.85)]
-      }),
-  )
-}
 function clearDoors(s: Scene): SceneObject[] {
   const ways = new Map(s.rooms.map((r) => [r.id, doorways(s, r)]))
-  return s.objects.filter((o) => FLAT.has(o.kind) || !ways.get(o.room_id)!.some((d) => hits(footprint(o), d)))
+  return s.objects.filter((o) => offFloor(o.kind) || !ways.get(o.room_id)!.some((d) => hits(footprint(o), d)))
 }
 /** A door to the outside, in the outer wall where it is least in the way of the furniture. */
 function entrance(s: Scene, id: string): Scene {
@@ -412,7 +411,7 @@ function windows(s: Scene): Scene {
   }
   // pictures give way to windows
   const objects = s.objects.filter((o) => {
-    if (o.kind !== 'art') return true
+    if (!hangs(o.kind)) return true
     const r = s.rooms.find((x) => x.id === o.room_id)!
     return !r.points.some((_, i) =>
       holesIn(s, r, i).some((h) => {

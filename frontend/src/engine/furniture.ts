@@ -1,7 +1,7 @@
 // Every piece of furniture, at real size. The front faces +z and the origin is on the floor in the middle.
 import * as THREE from 'three'
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js'
-import { addModel, type Placed, type ModelName } from './models'
+import { addModel, type ModelName, type Placed, type ProductName } from './models'
 import { KINDS, type Kind, type MaterialKey, type SceneObject } from './scene'
 import { mix, rng } from './surfaces'
 import { finish, type Matter } from './textures'
@@ -33,8 +33,7 @@ const stuff = (material: MaterialKey | Matter, color: string): Stuff => {
   const f = finish({ material, color, tile_cm: 0 })
   return { m: f.material, w: f.w, h: f.h }
 }
-const wood = (c: string) => stuff('grain', c),
-  cloth = (c: string) => stuff('fabric', c)
+const wood = (c: string) => stuff('grain', c)
 const solid = (color: string, rough?: number, metal?: number, glow?: number): Stuff => ({
   m: plain(color, rough, metal, glow),
   w: 1,
@@ -106,52 +105,15 @@ function maker(grp: THREE.Group) {
     },
     ball: (r: number, x: number, y: number, z: number, s: Stuff) =>
       put(new THREE.SphereGeometry(r, 24, 16), s, x, y, z),
-    model: (name: ModelName, at?: Placed) => addModel(grp, name, at),
+    model: (name: ModelName | ProductName, at?: Placed) => addModel(grp, name, at),
     put,
   }
 }
 type Maker = ReturnType<typeof maker>
-const legs = (b: Maker, w: number, d: number, h: number, m: Stuff, r = 0.02) => {
-  for (const i of [-1, 1]) for (const j of [-1, 1]) b.cyl(r, r * 0.7, h, (i * w) / 2, 0, (j * d) / 2, m)
-}
-function sofa(b: Maker, w: number, c: string) {
-  const s = cloth(c),
-    n = w > 1.2 ? (w > 2 ? 3 : 2) : 1,
-    arm = 0.17,
-    iw = (w - arm * 2) / n
-  legs(b, w - 0.2, 0.72, 0.12, wood('#5a3a24'), 0.022)
-  b.box(w - 0.04, 0.2, 0.88, 0, 0.11, 0, s, 0.03)
-  b.box(w - 0.06, 0.62, 0.17, 0, 0.16, -0.37, s, 0.06).rotation.x = -0.06
-  for (const i of [-1, 1]) b.box(arm, 0.48, 0.9, i * (w / 2 - arm / 2), 0.12, 0, s, 0.055)
-  for (let i = 0; i < n; i++) {
-    const x = (i - (n - 1) / 2) * iw
-    b.soft(iw - 0.008, 0.17, 0.7, x, 0.3, 0.07, s, 0.1)
-    b.soft(iw - 0.02, 0.42, 0.17, x, 0.45, -0.21, s, 0.35).rotation.x = -0.2
-  }
-  if (n > 1) {
-    b.model('pillow', { x: -w / 2 + 0.42, y: 0.46, z: -0.02, rot: 0.35, scale: 0.92, color: mix(c, '#5a1f28', 0.65) })
-    b.model('pillow', { x: w / 2 - 0.42, y: 0.46, z: -0.02, rot: -0.35, scale: 0.92, color: mix(c, '#ffffff', 0.55) })
-  }
-}
-
-// b places parts, c is the main colour, g the group, H the ceiling height
-const BUILD: Record<Kind, (b: Maker, c: string, g: THREE.Group, H: number) => unknown> = {
-  sofa: (b, c) => sofa(b, 2.2, c),
-  armchair: (b, c) => sofa(b, 0.95, c),
-  velvetsofa: (b, c) => b.model('velvet-sofa', { z: 0.1, color: c }),
-  leathersofa: (b) => b.model('leather-sofa'),
-  loungechair: (b, c) => b.model('lounge-chair', { color: c }),
-  pouf: (b, c) => b.model('pouf', { color: c }),
-  sidetable: (b) => {
-    b.model('side-table')
-    b.model('vase', { y: 0.55, x: 0.05, scale: 0.7, color: '#c9bba8' })
-  },
-  basket: (b) => b.model('basket'),
-  coffeetable: (b, c) => {
-    b.model('coffee-table', { color: c })
-    b.model('books', { x: -0.28, y: 0.42, z: 0.04, rot: 0.3 })
-    b.model('small-plant', { x: 0.28, y: 0.42, z: -0.02, scale: 0.8 })
-  },
+/** Heights of the bookcase's boards */
+const BOARDS = [0.62, 0.95, 1.26, 1.57]
+// Pieces made of several parts. b places parts and c is the main colour, undefined for the usual one.
+const BUILD: Partial<Record<Kind, (b: Maker, c?: string) => unknown>> = {
   cafeset: (b, c) => {
     b.cyl(0.36, 0.36, 0.025, 0, 0.72, 0, stuff('marble', '#f1efec'))
     b.cyl(0.362, 0.362, 0.018, 0, 0.7, 0, black(), true)
@@ -159,27 +121,18 @@ const BUILD: Record<Kind, (b: Maker, c: string, g: THREE.Group, H: number) => un
     b.cyl(0.2, 0.23, 0.022, 0, 0, 0, black())
     b.model('mug', { x: 0.14, y: 0.745, z: 0.08, rot: 0.8, color: '#f3eee9' })
     b.model('mug', { x: -0.16, y: 0.745, z: -0.06, rot: 3.4, color: '#f3eee9' })
-    b.model('chair', { x: -0.55, rot: Math.PI / 2, color: c })
-    b.model('chair', { x: 0.55, rot: -Math.PI / 2, color: c })
+    b.model('shellchair', { x: -0.58, rot: Math.PI / 2, color: c })
+    b.model('shellchair', { x: 0.58, rot: -Math.PI / 2, color: c })
   },
   dining: (b, c) => {
-    const w = wood(c)
-    b.box(1.5, 0.04, 0.85, 0, 0.71, 0, w, 0.008)
-    for (const i of [-1, 1]) for (const j of [-1, 1]) b.box(0.06, 0.71, 0.06, i * 0.68, 0, j * 0.36, w)
-    for (const j of [-1, 1]) b.box(1.3, 0.07, 0.02, 0, 0.64, j * 0.35, w)
-    b.model('flowers', { x: 0.02, y: 0.75, z: 0, scale: 1.25 })
-    for (const x of [-0.38, 0.38]) {
-      b.model('chair', { x, z: -0.64, color: mix(c, '#ffffff', 0.55) })
-      b.model('chair', { x, z: 0.64, rot: Math.PI, color: mix(c, '#ffffff', 0.55) })
+    b.model('smalldining')
+    b.model('flowers', { x: 0.02, y: 0.765, z: 0, scale: 1.25 })
+    for (const x of [-0.4, 0.4]) {
+      b.model('chair', { x, z: -0.67, color: c })
+      b.model('chair', { x, z: 0.67, rot: Math.PI, color: c })
     }
   },
-  chair: (b, c) => b.model('chair', { color: c }),
-  stool: (b, c) => {
-    b.cyl(0.18, 0.18, 0.045, 0, 0.7, 0, wood(c))
-    legs(b, 0.26, 0.26, 0.7, black(), 0.012)
-    for (const j of [-1, 1]) b.box(0.24, 0.014, 0.014, 0, 0.24, j * 0.12, black())
-  },
-  counter: (b, c) => {
+  counter: (b, c = KINDS.counter.color) => {
     b.box(2.86, 0.08, 0.52, 0, 0, 0, black())
     b.box(2.9, 0.9, 0.56, 0, 0.08, 0, wood(c))
     for (let i = 0; i < 36; i++) b.box(0.042, 0.88, 0.028, -1.4 + i * 0.08, 0.09, 0.292, wood(c), 0.006)
@@ -222,120 +175,60 @@ const BUILD: Record<Kind, (b: Maker, c: string, g: THREE.Group, H: number) => un
     }
     b.model('small-plant', { x: 1.32, y: 1.02, z: 0.05, scale: 0.8 })
   },
-  bed: (b, c) => {
-    const frame = wood('#8a5f3d'),
-      white = cloth('#f4efe9'),
-      cover = cloth(c)
-    b.box(1.78, 0.2, 2.06, 0, 0.12, 0.03, frame, 0.012)
-    legs(b, 1.6, 1.85, 0.13, frame, 0.03)
-    b.box(1.8, 1.02, 0.08, 0, 0.06, -1.035, cloth(mix(c, '#3a1a14', 0.2)), 0.035)
-    for (let i = 0; i < 4; i++)
-      b.soft(0.44, 0.56, 0.06, -0.67 + i * 0.446, 0.5, -0.99, cloth(mix(c, '#3a1a14', 0.2)), 0.3)
-    b.box(1.68, 0.22, 1.98, 0, 0.3, 0.04, white, 0.07)
-    b.soft(1.8, 0.13, 1.42, 0, 0.42, 0.36, white, 0.25)
-    b.soft(1.82, 0.09, 0.72, 0, 0.48, 0.68, cover, 0.25)
-    for (const i of [-1, 1]) {
-      const p = b.soft(0.7, 0.17, 0.44, i * 0.41, 0.52, -0.72, white, 0.45)
-      p.rotation.x = 0.28
-      b.model('pillow', { x: i * 0.32, y: 0.55, z: -0.47, rot: i * -0.12, scale: 0.85, color: c })
-    }
-  },
-  nightstand: (b, c) => {
-    b.model('nightstand', { color: c })
-    b.model('table-lamp', { y: 0.52, x: 0.04, z: -0.03, scale: 0.85, color: '#e6ddd2' })
-    b.model('books', { x: -0.1, y: 0.27, z: 0.02, rot: 0.2, scale: 0.75 })
-  },
-  wardrobe: (b, c) => {
-    const w = wood(c)
-    b.box(1.56, 0.07, 0.52, 0, 0, 0, black())
-    b.box(1.6, 2.06, 0.56, 0, 0.07, -0.01, w)
-    for (let i = 0; i < 4; i++) {
-      b.box(0.39, 2, 0.02, (i - 1.5) * 0.396, 0.1, 0.28, w, 0.003)
-      b.box(0.012, 0.42, 0.024, (i - 1.5) * 0.396 + (i % 2 ? -0.165 : 0.165), 0.9, 0.3, brass(), 0.005)
-    }
+  nightstand: (b) => {
+    b.model('nightstand')
+    b.model('tablelamp', { y: 0.618, x: 0.05, z: -0.03, scale: 0.72 })
+    b.model('books', { x: -0.11, y: 0.618, z: 0.06, rot: 0.25, scale: 0.6 })
   },
   desk: (b, c) => {
-    const w = wood(c)
-    b.box(1.2, 0.035, 0.58, 0, 0.71, -0.25, w, 0.006)
-    b.box(0.36, 0.3, 0.5, 0.4, 0.41, -0.26, w)
-    for (let i = 0; i < 2; i++) {
-      b.box(0.34, 0.135, 0.015, 0.4, 0.42 + i * 0.145, -0.003, w)
-      b.box(0.1, 0.01, 0.015, 0.4, 0.485 + i * 0.145, 0.012, brass())
-    }
-    for (const i of [-1, 1]) for (const j of [-0.5, 0]) b.box(0.035, 0.71, 0.035, i * 0.56, 0, j, black())
-    // laptop
-    b.box(0.33, 0.014, 0.23, -0.12, 0.746, -0.2, steel(), 0.005)
-    const lid = b.box(0.33, 0.22, 0.008, -0.12, 0.755, -0.315, steel(), 0.003)
-    lid.rotation.x = -0.25
-    const screen = b.box(0.31, 0.2, 0.002, -0.12, 0.765, -0.311, solid('#1a2430', 0.15))
-    screen.rotation.x = -0.25
-    b.model('table-lamp', { x: 0.42, y: 0.745, z: -0.38, scale: 0.8, color: '#3d4a44' })
-    b.model('mug', { x: 0.18, y: 0.745, z: -0.12, scale: 0.9, color: '#c98a7d' })
-    b.model('chair', { z: 0.24, rot: Math.PI, color: '#b9a48e' })
+    b.model('desktable', { z: -0.31 })
+    const y = 0.755
+    b.box(0.33, 0.014, 0.23, -0.05, y, -0.22, steel(), 0.005)
+    b.box(0.33, 0.22, 0.008, -0.05, y + 0.009, -0.335, steel(), 0.003).rotation.x = -0.25
+    b.box(0.31, 0.2, 0.002, -0.05, y + 0.019, -0.331, solid('#1a2430', 0.15)).rotation.x = -0.25
+    b.model('globelamp', { x: 0.45, y, z: -0.36 })
+    b.model('mug', { x: 0.27, y, z: -0.14, scale: 0.9, color: '#c98a7d' })
+    b.model('taskchair', { z: 0.26, rot: Math.PI, color: c })
   },
-  tv: (b, c) => {
-    const w = wood(c)
-    b.box(1.7, 0.36, 0.4, 0, 0.12, 0, w)
-    legs(b, 1.5, 0.28, 0.13, black(), 0.014)
-    for (let i = 0; i < 3; i++) {
-      b.box(0.555, 0.32, 0.015, (i - 1) * 0.562, 0.14, 0.202, w, 0.003)
-      b.box(0.12, 0.01, 0.015, (i - 1) * 0.562, 0.4, 0.215, brass())
-    }
-    b.box(1.36, 0.78, 0.035, 0, 0.56, -0.06, black(), 0.008)
-    b.box(1.33, 0.75, 0.004, 0, 0.575, -0.041, solid('#0c0d10', 0.08), 0.001)
-    b.box(0.5, 0.015, 0.2, 0, 0.48, -0.05, black())
-    b.box(0.06, 0.08, 0.03, 0, 0.49, -0.07, black())
-    b.model('vase', { x: 0.75, y: 0.48, z: 0, color: '#c9bba8' })
+  tv: (b) => {
+    b.model('tvbench')
+    b.box(1.36, 0.78, 0.035, 0, 0.47, -0.08, black(), 0.008)
+    b.box(1.33, 0.75, 0.004, 0, 0.485, -0.061, solid('#0c0d10', 0.08), 0.001)
+    b.box(0.5, 0.015, 0.2, 0, 0.415, -0.07, black())
+    b.box(0.06, 0.08, 0.03, 0, 0.42, -0.09, black())
+    b.model('vase', { x: 0.78, y: 0.415, z: 0, color: '#c9bba8' })
   },
-  shelf: (b, c) => {
-    const w = wood(c),
-      R = rng(3),
+  shelf: (b) => {
+    const R = rng(3),
       covers = ['#8f3a3d', '#e7ddd2', '#b98545', '#39434a', '#c9998a', '#6d7a63', '#d8cbb8']
-    for (let i = 0; i < 5; i++) b.box(1.1, 0.028, 0.32, 0, 0.05 + i * 0.44, 0, w)
-    for (const i of [-1, 1]) b.box(0.028, 1.86, 0.32, i * 0.536, 0, 0, w)
-    b.box(1.06, 1.8, 0.008, 0, 0.05, -0.155, w, 0.002)
-    for (let s = 0; s < 4; s++) {
-      let x = -0.5
-      const end = s % 2 ? 0.08 : 0.46,
-        y = 0.078 + s * 0.44
+    b.model('bookcase')
+    BOARDS.forEach((y, s) => {
+      let x = s % 2 ? -0.12 : -0.36
+      const end = s % 2 ? 0.36 : 0.12
       while (x < end) {
         const t = 0.018 + R() * 0.028,
-          h = 0.2 + R() * 0.13
-        b.box(t, h, 0.15 + R() * 0.05, x + t / 2, y, 0.02, solid(covers[(R() * covers.length) | 0], 0.75), 0.003)
+          h = 0.17 + R() * 0.07
+        b.box(t, h, 0.15 + R() * 0.05, x + t / 2, y, 0.04, solid(covers[(R() * covers.length) | 0], 0.75), 0.003)
         x += t + 0.0015
       }
-    }
-    b.model('vase', { x: 0.33, y: 0.518, z: 0.02, scale: 0.75, color: '#a7b3a4' })
-    b.model('small-plant', { x: 0.33, y: 1.398, z: 0, scale: 0.9 })
-    b.model('basket', { x: 0, y: 1.838, z: 0, scale: 0.6 })
+      const at = { x: s % 2 ? -0.26 : 0.26, y, z: 0.04 }
+      if (s % 2) b.model('small-plant', { ...at, scale: 0.8 })
+      else b.model('vase', { ...at, scale: 0.75, color: '#a7b3a4' })
+    })
   },
   plant: (b) => b.model('potted-plant', { x: 0.05, z: 0.09, scale: 1.45 }),
-  rug: (b, c) => {
-    const s = stuff('carpet', c),
-      t = stuff('carpet', mix(c, '#ffffff', 0.45))
-    b.box(2.4, 0.016, 1.7, 0, 0, 0, t, 0.006)
-    b.box(2.2, 0.017, 1.5, 0, 0.001, 0, s, 0.003)
-    b.box(2.08, 0.018, 1.38, 0, 0.002, 0, t, 0.003)
-    b.box(2.03, 0.019, 1.33, 0, 0.003, 0, s, 0.003)
+  basket: (b) => b.model('basket'),
+  singlebed: (b, c) => {
+    b.model('singlebed', { color: c })
+    b.box(0.96, 0.2, 1.98, 0, 0.36, 0.05, stuff('fabric', '#f4f1ec'), 0.05)
+    b.box(1, 0.06, 1.3, 0, 0.53, 0.42, stuff('fabric', c ?? '#8d9a91'), 0.03)
+    b.model('pillow', { y: 0.6, z: -0.68, color: '#f4f1ec' })
   },
-  lamp: (b) => b.model('floor-lamp'),
-  pendant: (b, c, _g, H) => {
-    const y = Math.max(1.65, H - 1.05),
-      out = new THREE.MeshStandardMaterial({ color: c, roughness: 0.3, metalness: 0.9, side: THREE.DoubleSide })
-    b.cyl(0.004, 0.004, H - y - 0.2, 0, y + 0.2, 0, black())
-    b.cyl(0.05, 0.05, 0.025, 0, H - 0.025, 0, black())
-    const curve = [
-      [0.03, 0.24],
-      [0.045, 0.215],
-      [0.06, 0.2],
-      [0.13, 0.15],
-      [0.2, 0.075],
-      [0.245, 0],
-    ].map(([r, h]) => new THREE.Vector2(r, h))
-    b.put(new THREE.LatheGeometry(curve, 48), { m: out, w: 1, h: 1 }, 0, y, 0)
-    b.ball(0.055, 0, y + 0.07, 0, solid('#fff0d2', 0.8, 0, 2.2)).castShadow = false
+  whitepot: (b) => {
+    b.model('whitepot')
+    b.model('small-plant', { y: 0.36, scale: 2.1 })
   },
-  art: (b, c) => {
+  art: (b, c = KINDS.art.color) => {
     const w = 0.88,
       h = 1.1,
       f = wood('#4a3022')
@@ -385,7 +278,12 @@ function print(c: string) {
 
 export function buildObject(o: Pick<SceneObject, 'kind' | 'color'>, ceiling: number): THREE.Group {
   const g = new THREE.Group()
-  BUILD[o.kind](maker(g), o.color ?? KINDS[o.kind].color, g, ceiling)
+  const b = maker(g),
+    set = BUILD[o.kind],
+    color = o.color ?? undefined
+  if (set) set(b, color)
+  // hanging lamps are drawn down from the ceiling
+  else b.model(o.kind as ProductName, { y: KINDS[o.kind].place === 'ceiling' ? ceiling : 0, color })
   return g
 }
 /** Frees what belongs to this piece alone. Models and finishes are shared and stay. */
