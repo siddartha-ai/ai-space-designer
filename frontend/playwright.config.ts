@@ -1,8 +1,11 @@
+import path from 'node:path'
 import { defineConfig } from '@playwright/test'
 
 // Runs its own copy of the app on other ports, against the test database.
 const site = 'http://localhost:5174'
 const python = process.platform === 'win32' ? '.venv\\Scripts\\python.exe' : '.venv/bin/python'
+// a small program that takes the place of Blender; on Windows the browser makes the picture itself
+const RENDER_PYTHON = process.platform === 'win32' ? '' : path.resolve(import.meta.dirname, 'e2e/fake-render.mjs')
 const DATABASE_URL = process.env.TEST_DATABASE_URL ?? 'postgresql+psycopg://spaces:spaces@localhost:5432/spaces_test'
 
 export default defineConfig({
@@ -25,7 +28,7 @@ export default defineConfig({
       command: `${python} -m alembic upgrade head && ${python} -m uvicorn app.main:app --port 8001`,
       cwd: '../backend',
       url: 'http://127.0.0.1:8001/api/health',
-      env: { DATABASE_URL, ALLOWED_ORIGINS: site },
+      env: { DATABASE_URL, RENDER_PYTHON, ALLOWED_ORIGINS: site },
     },
     {
       command: 'npx vite build && npx vite preview --port 5174 --strictPort',

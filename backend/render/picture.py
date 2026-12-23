@@ -411,7 +411,7 @@ def main(path):
             if o.type == "MESH":
                 room.objects.link(o)
         eye = vec(job["camera"]["matrix"][12:15])
-        ground, dim = job.get("ground", -0.15), job.get("dim", 0.3)
+        ground, dim = job.get("ground", -0.15), job.get("dim", 0.42)
         outside = garden.grow(scene, light["windows"], ground, eye, dim)
     lights(scene, light, room, outside)
     if job.get("backdrop"):

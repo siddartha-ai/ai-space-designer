@@ -131,10 +131,11 @@ export function windowsOf(scene: Scene, room: Room) {
   )
 }
 export function lightFor(scene: Scene, stage: Stage, name: LightName, kelvin = 2900, warmth = 0): Lighting {
-  const p: Preset = LIGHTS[name],
-    eye = stage.camera.getWorldPosition(new THREE.Vector3()).toArray() as V3,
+  const eye = stage.camera.getWorldPosition(new THREE.Vector3()).toArray() as V3,
     room = roomAt(scene, eye),
-    wins = room ? windowsOf(scene, room) : []
+    wins = room ? windowsOf(scene, room) : [],
+    // no daylight gets into a room without windows, so its lamps go on
+    p: Preset = LIGHTS[room && !wins.length ? 'evening' : name]
   const main = [...wins].sort((a, b) => b.size[0] * b.size[1] - a.size[0] * a.size[1])[0]
   // indoors the sun comes in through the biggest window; from outside it stands behind the camera's left shoulder
   let from: V3 = [0, 0, 0]
@@ -181,6 +182,14 @@ export function lightFor(scene: Scene, stage: Stage, name: LightName, kelvin = 2
           size: b.size ?? 0.03,
         })
     })
+  if (room && p.lamps && !lamps.length && !strips.length && !spots.length) {
+    const b = boundsOf(worldPoints(room))
+    lamps.push({
+      at: [(b.x0 + b.x1) / 2, elevation(scene, room.level) + room.height - 0.45, (b.z0 + b.z1) / 2],
+      power: 60,
+      size: 0.25,
+    })
+  }
   return {
     sun: sun && { from, power: main ? sun.power : sun.power * 0.45, kelvin: sun.kelvin, softness: sun.softness },
     sky: main ? p.sky.power : p.sky.power * 0.45,

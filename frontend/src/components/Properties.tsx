@@ -489,6 +489,7 @@ function Finish({
       <label className="font-medium">
         {label}
         <select
+          aria-label={label}
           value={value.material}
           onChange={(e) => onChange(surface(e.target.value as MaterialKey))}
           className="field mt-1 h-11 font-normal"

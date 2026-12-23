@@ -15,7 +15,7 @@ class Settings(BaseSettings):
     # Python with the bpy package (Blender), for photo-real pictures. Empty: this server makes none.
     render_python: str = ""
     render_dir: str = ""
-    render_minutes: int = 45
+    render_minutes: int = 120
     # processor threads for one picture. 0: all of them
     render_threads: int = 0
 

@@ -28,7 +28,10 @@ One JSON document describes a design. The 3D view, plan, quantities, exports and
 - Lengths are always metres and angles degrees. `units` only affects what people see.
 - `version` allows old designs to be upgraded when the format changes. Version 1 (one box per room) is upgraded when it is read.
 
-Planned additions: object scale and locks (10), per-surface material settings (14), light items (16).
+- `rooms[].own_walls`: finishes of single walls. `rooms[].trim`: skirting, beam, hidden ceiling light, small ceiling lights.
+- `objects[].scale` and `locked`
+
+Planned additions: per-surface material settings (14), light items (16).
 
 **Why one JSONB column and not a table per object?** A scene is loaded and saved whole, and undo, versions and AI previews all need whole copies. Pydantic checks every scene strictly before it is stored. Anything we search by (name, category, dates, owner) is a real column.
 
@@ -44,6 +47,7 @@ Planned additions: object scale and locks (10), per-surface material settings (1
 | `sessions` | SHA-256 of the login token, user, expiry |
 | `projects` | owner, name, category, scene, dates, `deleted_at` |
 | `designs` | a named copy of a project's scene |
+| `renders` | pictures of a project: settings, state, progress and the finished file. Also the queue |
 
 Later: `project_members` and `share_links` (33), `reference_images` (21), `ai_edits` (19, 32), `prices` (28, 29). Alembic manages every change.
 
@@ -58,6 +62,10 @@ All under `/api`; live guide at `/api/docs`.
 | `/projects` | GET (search, category, sort, pages), POST |
 | `/projects/{id}` | GET, PATCH, DELETE |
 | `/projects/{id}/restore`, `/projects/{id}/designs` | POST |
+| `/renders/engine` | GET: whether the server can render |
+| `/projects/{id}/renders` | GET, POST |
+| `/renders/{id}` | GET, DELETE |
+| `/renders/{id}/model`, `/renders/{id}/picture`, `/renders/{id}/cancel` | PUT; GET and PUT; POST |
 | `/designs` | GET |
 | `/designs/{id}` | GET, DELETE |
 
@@ -65,7 +73,7 @@ Errors are always `{"detail": "...", "fields": {...}}` with a message fit to sho
 
 ## Materials and assets
 
-Finishes are drawn in code (`engine/surfaces.ts`) at real scale, so a 60 cm tile covers 60 cm. Furniture is built in code (`engine/furniture.ts`) at real size. Both are our own work, with no licence to track. Phase 4 adds PBR maps and GLB models behind the same keys, with sources recorded.
+Finishes are pictures drawn by `scripts/textures.py` at real scale, so a 60 cm tile covers 60 cm. Furniture comes from Amazon Berkeley Objects (`scripts/products.mjs`), from our own Blender scripts (`scripts/models/make.py`) and from code (`engine/furniture.ts`). `docs/CREDITS.md` records every source.
 
 ## AI (phases 5 and 6)
 
@@ -103,3 +111,19 @@ The order follows the 40-prompt plan; see `PROJECT_STATUS.md` for progress.
 - `engine/models.ts` loads furniture models from `public/models`; `engine/furniture.ts` builds the other pieces.
 - `engine/Look.tsx` holds the light and the soft shading. three.js has no ready-made pass that works with this version, so the shading is a small one of our own.
 - `engine/quality.ts` picks the quality. Computers without a graphics card start on Fast.
+
+## How a rendered picture is made
+
+```
+Render panel ─► shoot.ts: camera, sun, lamps, windows ─┬─► POST /projects/{id}/renders   settings
+                exportScene.ts: the view as one GLB   ─┼─► PUT /renders/{id}/model        3D file
+                                                       │      └ queue ─► render/picture.py (Blender Cycles) ─► picture
+                                                       └─► trace.ts + clean.ts in the browser ─► PUT /renders/{id}/picture
+```
+
+- The editor's own 3D view is exported, so a picture always shows the design as it is.
+- `engine/shoot.ts` is the only place that decides on light and cameras. Both renderers read the same setup.
+- `backend/render/picture.py` runs as a separate program with its own Python environment (`npm run setup:render`). Blender is GPL-3.0: the app does not import it, link to it or ship it. The two sides only share a JSON file, a GLB file and a picture.
+- `services/renders.py` keeps the queue in PostgreSQL, one picture at a time, with a time limit and a heartbeat. A GLB with links in it is refused, because Blender would open them on the server.
+- `engine/trace.ts` follows light on the visitor's graphics card with three-gpu-pathtracer 0.0.28, the last version for WebGL. `engine/clean.ts` removes the grain: it smooths light along surfaces, guided by their exact colour and direction.
+- Exposure is measured from the picture itself, like a camera does, and the white balance belongs to the chosen light.

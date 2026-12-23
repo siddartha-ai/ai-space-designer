@@ -57,7 +57,13 @@ export function ObjectMark({ o }: { o: SceneObject }) {
       ) : table ? (
         <Table kind={o.kind} />
       ) : (
-        <rect x={-k.w / 2} y={-k.d / 2} width={k.w} height={k.d} rx={Math.min(0.08, k.d / 3)} />
+        <rect
+          x={-k.w / 2}
+          y={k.place === 'hang' ? 0 : -k.d / 2}
+          width={k.w}
+          height={k.d}
+          rx={Math.min(0.08, k.d / 3)}
+        />
       )}
     </g>
   )

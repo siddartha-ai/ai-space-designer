@@ -121,6 +121,21 @@ export interface Placed {
   scale?: number
   color?: string
 }
+/** A plain block of the right size and colour, for a model that could not be downloaded. */
+function standIn(name: ProductName, x: number, y: number, z: number, rot: number, scale: number) {
+  const { w, h, d, place, color } = PRODUCTS[name] as { w: number; h: number; d: number; place: string; color?: string }
+  const g = new THREE.Group(),
+    m = new THREE.Mesh(
+      new THREE.BoxGeometry(w, h, d),
+      new THREE.MeshStandardMaterial({ color: color ?? '#cfc6bd', roughness: 0.9 }),
+    )
+  m.position.set(0, place === 'ceiling' ? -h / 2 : place === 'hang' ? 0 : h / 2, place === 'hang' ? d / 2 : 0)
+  g.add(m)
+  g.position.set(x, y, z)
+  g.rotation.y = rot
+  g.scale.setScalar(scale)
+  return g
+}
 /** Puts a model in a group, now or as soon as it has been downloaded. */
 export function addModel(
   to: THREE.Group,
@@ -148,9 +163,8 @@ export function addModel(
   const now = ready.get(name)
   if (now) return put(now)
   void load(name).then((m) => {
-    if (m) {
-      put(m)
-      arrived()
-    }
+    if (m) put(m)
+    else if (isProduct(name)) to.add(standIn(name, x, y, z, rot, scale))
+    arrived()
   })
 }
