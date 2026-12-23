@@ -11,6 +11,7 @@ from pathlib import Path
 import numpy as np
 from PIL import Image, ImageDraw
 from scipy.ndimage import distance_transform_edt, gaussian_filter, map_coordinates
+from scipy.spatial import cKDTree
 
 OUT = Path(__file__).parent.parent / "frontend" / "public" / "materials"
 S = 1024
@@ -219,7 +220,10 @@ def grain(rng, w, h, px, flat):
     fibre = noise(rng, 0.5, 46, 1, low=6)[:h][:, x]
     pore = np.clip(noise(rng, 0.25, 20, 1, low=30)[:h][:, x] - 1.25, 0, 1.6) * (0.35 + 0.9 * (saw < 0.42))
     cloud = noise(rng, 2.6, 5, 1)[:h][:, x]
-    return 0.81 - late * year * 0.085 + fibre * 0.017 + cloud * 0.016 - pore * 0.13, pore
+    # wide streaks along the board, where the tree took up more tannin
+    streak = np.interp(r, np.linspace(0, 0.5, 260), gaussian_filter(rng.standard_normal(260), 1.1)) * 0.05
+    streak = streak + noise(rng, 1.7, 34, 1, low=3)[:h][:, x] * 0.02
+    return 0.82 - late * year * 0.12 + fibre * 0.026 + cloud * 0.026 + streak - pore * 0.15, pore
 
 
 def boards(name, seed, place, metres, tone=0.06, gap=1.6, rough=0.42, flat=0.5, n=2048):
@@ -261,46 +265,65 @@ def veneer():
 
 
 def slab():
-    """One large slab of white marble with dark veins, 2.4 by 2.6 m. Not a repeating picture, and in its own colours."""
+    """One large slab of white marble that broke and healed: a band of angular dark cracks with grey pieces between
+    them, and hair-thin veins around it. 2.4 by 2.6 m, not a repeating picture, and in its own colours."""
     n = 2048
     big(n)
-    rng = np.random.default_rng(78)
-    bend = noise(rng, 3.0, high=10), noise(rng, 3.0, high=10)
-    fine = noise(rng, 2.2, low=8, high=300), noise(rng, 2.2, low=8, high=300)
-    layers = {k: Image.new("L", (n, n), 0) for k in ("core", "halo")}
-    draw = {k: ImageDraw.Draw(v) for k, v in layers.items()}
+    rng = np.random.default_rng(31)
+    u, v = X / n, Y / n
 
-    def crack(x, y, way, length, width, dark, depth):
-        """A vein that wanders, swells and splits."""
-        turn, step = 0.0, 7
-        swell = line(rng, 512, 1, 14)
-        for i in range(int(length / step)):
-            turn = turn * 0.93 + rng.normal(0, 0.05)
-            a = way + turn
-            x2, y2 = x + np.cos(a) * step, y + np.sin(a) * step
-            end = min(1, (length / step - i) / 30, (i + 4) / 14)
-            w = max(0.6, width * np.exp(swell[i % 512] * 0.6) * end)
-            tone = int(255 * dark * np.clip(0.75 + 0.25 * swell[(i * 3) % 512], 0.25, 1) * end)
-            draw["halo"].line((x, y, x2, y2), fill=int(tone * 0.8), width=int(w * 3 + 6))
-            draw["core"].line((x, y, x2, y2), fill=tone, width=max(1, int(round(w))))
-            if depth and rng.random() < (0.03 if depth > 1 else 0.02):
-                crack(x2, y2, a + rng.choice([-1, 1]) * rng.uniform(0.25, 0.95), length * rng.uniform(0.15, 0.5), w * rng.uniform(0.3, 0.6), dark * rng.uniform(0.5, 0.95), depth - 1)
-            x, y = x2, y2
+    def cracks(count, bend, close=None):
+        """Distance to the nearest crack in pixels, the number of the piece and of the crack, and the middle of every piece."""
+        pts = rng.uniform(-0.1, 1.1, (count, 2))
+        if close is not None:  # more, smaller pieces along the band
+            keep = close(pts[:, 0], pts[:, 1]) + 0.12 > rng.uniform(0, 1, count)
+            pts = pts[keep]
+        wx = noise(rng, 3.4, low=3, high=90) * bend + noise(rng, 3, low=40, high=260) * bend * 0.07
+        wy = noise(rng, 3.4, low=3, high=90) * bend + noise(rng, 3, low=40, high=260) * bend * 0.07
+        at = np.stack([u + wx, v + wy], -1).reshape(-1, 2)
+        far, who = cKDTree(pts).query(at, k=2)
+        apart = np.linalg.norm(pts[who[:, 0]] - pts[who[:, 1]], axis=1)
+        d = (far[:, 1] ** 2 - far[:, 0] ** 2) / (2 * apart) * n
+        pair = who.min(1) * 7919 + who.max(1) * 104729
+        return d.reshape(n, n), who[:, 0].reshape(n, n), pair.reshape(n, n), pts
 
-    for x, y, way, w, d in ((-60, 420, 0.62, 12, 1), (-60, 1250, 0.5, 9, 0.95), (500, -60, 0.8, 9, 0.9), (1280, -60, 0.72, 7, 0.8), (-60, 1800, 0.4, 7, 0.85), (300, 2100, -0.75, 5, 0.6), (1300, 2100, -0.95, 4, 0.55)):
-        crack(x, y, way, 3100, w, d, 2)
-    for _ in range(16):
-        crack(rng.uniform(0, n), rng.uniform(0, n), rng.normal(0.6, 0.35), rng.uniform(300, 900), 2, 0.4, 1)
-    core, halo = (np.asarray(layers[k], np.float32) / 255 for k in ("core", "halo"))
-    core, halo = gaussian_filter(core, 0.9), gaussian_filter(halo, 13)
-    dx, dy = bend[0] * 22 + fine[0] * 3.2, bend[1] * 22 + fine[1] * 3.2
-    core, halo = (map_coordinates(q, [np.clip(Y + dy, 0, n - 1), np.clip(X + dx, 0, n - 1)], order=1) for q in (core, halo))
-    speck = np.clip(0.9 + noise(rng, 0.8, low=20) * 0.12, 0, 1.2)
-    base = np.array([0.93, 0.925, 0.915], np.float32) + (noise(rng, 2.6) * 0.013)[..., None]
-    grey, dark = np.array([0.6, 0.58, 0.56]), np.array([0.15, 0.135, 0.13])
-    rgb = base + (grey - base) * np.clip(halo * 0.9 + np.clip(noise(rng, 2.8) - 0.6, 0, 1) * 0.12, 0, 0.8)[..., None]
-    rgb = rgb + (dark - rgb) * np.clip(core * speck, 0, 0.95)[..., None]
-    Image.fromarray((np.clip(rgb, 0, 1) * 255).astype(np.uint8)).save(OUT / "slab.webp", quality=86, method=6)
+    def band(x, y):
+        """1 along a line that runs down from the top right, less further away"""
+        line = 0.62 - (y - 0.05) * 0.62 + 0.09 * np.sin(y * 9)
+        return np.exp(-(((x - line) / 0.17) ** 2)) * np.clip(1.25 - y * 0.75, 0.25, 1)
+
+    def lot(pair, seed):
+        """The same random number for every point of one crack"""
+        return np.modf(np.abs(np.sin(pair * 12.9898 + seed)) * 43758.5453)[0].astype(np.float32)
+
+    near = band(u, v)
+    swell = np.exp(noise(rng, 1.8, low=6) * 0.55)
+    base = np.array([0.935, 0.93, 0.92], np.float32) + (noise(rng, 2.6) * 0.012)[..., None]
+    rgb = base
+    grey, dark = np.array([0.55, 0.52, 0.485]), np.array([0.17, 0.145, 0.125])
+
+    d, piece, pair, pts = cracks(420, 0.011, band)
+    strong = np.clip(near * 1.5 - lot(pair, 1) * 0.75, 0, 1)
+    # a few small pieces between the cracks are another stone
+    small = np.bincount(piece.ravel(), minlength=len(pts)) < (n * 0.075) ** 2
+    fill = small & (band(pts[:, 0], pts[:, 1]) > 0.5) & (lot(np.arange(len(pts)), 5) > 0.82)
+    fill = gaussian_filter(fill[piece].astype(np.float32), 1.2) * np.clip(0.55 + noise(rng, 1.4, low=8) * 0.28, 0, 0.95)
+    rgb = rgb + (grey - rgb) * fill[..., None]
+    halo = np.exp(-d / 26) * strong * np.clip(0.42 + noise(rng, 2.0, low=5) * 0.22, 0, 0.8)
+    rgb = rgb + (grey - rgb) * halo[..., None]
+    core = np.clip(1.4 - d / (3.4 * swell * (0.3 + strong)), 0, 1) * np.clip(strong * 1.5, 0, 1)
+    rgb = rgb + (dark - rgb) * (core * np.clip(0.82 + noise(rng, 0.9, low=20) * 0.14, 0, 1))[..., None]
+
+    # thin veins, brown and grey, that come and go
+    for count, bend, wide, most, seed in ((46, 0.03, 1.7, 0.75, 2), (150, 0.02, 1.0, 0.42, 3)):
+        d, _, pair, _ = cracks(count, bend)
+        some = np.clip(lot(pair, seed) * 1.7 - 0.75 + near * 0.35 + noise(rng, 2.4, low=2) * 0.22, 0, 1)
+        thin = (np.clip(1.5 - d / (wide * swell), 0, 1) + np.exp(-d / 9) * 0.16) * some * most
+        rgb = rgb + (np.array([0.4, 0.345, 0.29]) - rgb) * np.clip(thin, 0, 0.9)[..., None]
+    # specks near the band
+    speck = np.clip(noise(rng, 1.5, low=40) - 3.0 + near * 0.55, 0, 0.5)
+    rgb = rgb + (dark - rgb) * speck[..., None]
+    Image.fromarray((np.clip(rgb, 0, 1) * 255).astype(np.uint8)).save(OUT / "slab.webp", quality=88, method=6)
     print("slab")
     big(1024)
 

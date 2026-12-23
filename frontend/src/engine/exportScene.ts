@@ -14,9 +14,13 @@ const lin = (v: number) => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 
   gamma = (v: number) => (v <= 0.0031308 ? v * 12.92 : 1.055 * v ** (1 / 2.4) - 0.055)
 const LIN = Float32Array.from({ length: 256 }, (_, i) => lin(i / 255))
 
+/** Lampshades glow in the live view. In a picture the light of the bulb does that. */
+const plainOf = (m: THREE.MeshStandardMaterial) =>
+  m.userData.plain instanceof THREE.Material ? (m.userData.plain as THREE.MeshStandardMaterial) : m
 const dyed = new WeakMap<THREE.Material, THREE.MeshStandardMaterial>()
 /** A plain copy of a dyed material: the colour goes into the picture instead of the shader. */
-function bake(m: THREE.MeshStandardMaterial, lamp: boolean): THREE.MeshStandardMaterial {
+function bake(shown: THREE.MeshStandardMaterial, lamp: boolean): THREE.MeshStandardMaterial {
+  const m = plainOf(shown)
   const dye = m.userData.dye as { color: string; light: number } | undefined
   let out = dyed.get(m)
   if (out) return out
@@ -48,7 +52,7 @@ function bake(m: THREE.MeshStandardMaterial, lamp: boolean): THREE.MeshStandardM
     d[i + 3] = 255
   }
   g.putImageData(px, 0, 0)
-  out = new THREE.MeshStandardMaterial().copy(m)
+  out = m.clone()
   out.name = 'cloth'
   const t = m.map.clone()
   t.image = c

@@ -7,6 +7,12 @@ export interface Surface {
   material: MaterialKey
   color: string
   tile_cm: number
+  /** 0 is like a mirror, 1 is dull. Left out: as the material is */
+  rough?: number | null
+  /** A clear, shiny coat on top, from 0 to 1 */
+  polish?: number
+  /** Size of the pattern, times its usual size */
+  scale?: number
 }
 export type Point = [x: number, z: number]
 /** `points` are the inside corners, clockwise on the plan. Wall i runs from corner i to the next. */
@@ -82,9 +88,40 @@ export interface SceneObject {
   color: string | null
   /** Times its usual width, height and depth */
   scale?: [number, number, number]
+  /** How dull or shiny its cloth or paint is, like the same fields of a surface */
+  rough?: number | null
+  polish?: number
+  /** For things that give light */
+  lamp?: Lamp | null
   /** Locked things cannot be moved, changed or removed by accident */
   locked?: boolean
 }
+export interface Lamp {
+  /** null: on in the evening and at night */
+  on: boolean | null
+  /** Times its usual brightness */
+  level: number
+  kelvin: number
+}
+export const PLAIN_LAMP: Lamp = { on: null, level: 1, kelvin: 2900 }
+export const TIMES = {
+  morning: 'Morning',
+  day: 'Daylight',
+  golden: 'Golden hour',
+  evening: 'Evening',
+  night: 'Night',
+} as const
+export type Time = keyof typeof TIMES
+export interface Lighting {
+  preset: Time
+  /** Strength of the sun and of the light from the sky, times what is usual */
+  sun?: number
+  ambient?: number
+  /** Where the sun stands: degrees clockwise from the top of the plan, and above the horizon. null: chosen to suit the windows */
+  turn?: number | null
+  height?: number | null
+}
+export const isDark = (l: Lighting) => l.preset === 'evening' || l.preset === 'night'
 export interface Scene {
   version: 2
   units: Units
@@ -94,7 +131,7 @@ export interface Scene {
   openings: Opening[]
   stairs: Stairs[]
   objects: SceneObject[]
-  lighting: { preset: 'day' | 'evening' }
+  lighting: Lighting
 }
 /** What the person has picked in the editor. For a wall, `id` is its room. */
 export type Selection =
@@ -171,6 +208,7 @@ export const WALLS: MaterialKey[] = [
   'slate',
   'metal',
 ]
+export const CEILINGS: MaterialKey[] = ['paint', 'plaster', 'wood', 'panel', 'oakpanel', 'concrete', 'fabric', 'metal']
 export const surface = (material: MaterialKey, color?: string): Surface => ({
   material,
   color: color ?? MATERIALS[material].color,
@@ -334,6 +372,60 @@ const SETS = {
     d: 0.05,
     color: '#9e3b3f',
     tint: 1,
+  },
+  downspot: {
+    name: 'Ceiling spot',
+    group: 'Lighting',
+    words: 'lamp downlight recessed small round',
+    place: 'ceiling',
+    w: 0.09,
+    h: 0.03,
+    d: 0.09,
+    color: '#f4f1ec',
+    tint: 1,
+  },
+  flushlight: {
+    name: 'Round ceiling light',
+    group: 'Lighting',
+    words: 'lamp flush bathroom kitchen hallway',
+    place: 'ceiling',
+    w: 0.42,
+    h: 0.1,
+    d: 0.42,
+    color: '#f4f1ec',
+    tint: 1,
+  },
+  panellight: {
+    name: 'Light panel',
+    group: 'Lighting',
+    words: 'lamp ceiling office flat square led',
+    place: 'ceiling',
+    w: 0.6,
+    h: 0.02,
+    d: 0.6,
+    color: '#f4f1ec',
+    tint: 1,
+  },
+  tracklight: {
+    name: 'Track with three spots',
+    group: 'Lighting',
+    words: 'lamp ceiling rail spotlight shop gallery',
+    place: 'ceiling',
+    w: 1.3,
+    h: 0.2,
+    d: 0.12,
+    color: '#1d1b1c',
+    tint: 1,
+  },
+  ledstrip: {
+    name: 'LED strip',
+    group: 'Lighting',
+    words: 'lamp light line shelf wall headboard',
+    place: 'hang',
+    w: 1.2,
+    h: 0.02,
+    d: 0.02,
+    color: '#e9e6e1',
   },
 } as const satisfies Record<string, KindInfo>
 export type Kind = keyof typeof PRODUCTS | keyof typeof SETS

@@ -291,7 +291,7 @@ def channelbed():
     """A platform bed with a channel-tufted headboard, duvet, folded sheet, throw and pillows."""
     clear()
     W, D, H = 2.06, 2.28, 0.3
-    base = mat("tint.upholstery", "#c9c5be", 0.85)
+    base = mat("tint.upholstery", "#a9a49b", 0.85)
     # the frame stands on a hidden foot, so that it seems to float
     box("foot", (W - 0.3, D - 0.36, 0.07), (0, -0.02, 0.035), mat("dark", "#1c1a19", 0.7), 0.004)
     frame = box("frame", (W, D, H - 0.07), (0, 0, 0.07 + (H - 0.07) / 2), base, 0.035, 5, 0.004)
@@ -327,7 +327,7 @@ def channelbed():
     box("back", (wide - 0.01, 0.07, top - 0.03), (0, D / 2 + 0.125, (top - 0.03) / 2), base, 0.02)
     mw, md, mh, mz = W - 0.12, D - 0.14, 0.24, H - 0.03
     m = mattress(mw, md, mh, mz, 0.02)
-    linen, rust, wool = mat("cloth.linen", "#d5d0c8", 0.92), mat("cloth.rust", "#a0703f", 0.9), mat("cloth.wool", "#77716a", 0.95)
+    linen, rust, wool = mat("cloth.linen", "#bcb4a8", 0.92), mat("cloth.rust", "#8c6a4c", 0.9), mat("cloth.wool", "#6d6862", 0.95)
     for s in (m, frame):
         solid(s)
     ground = grid("ground", 6, 6, 1, 1, (0, 0, 0.004), linen)
@@ -349,7 +349,7 @@ def channelbed():
     sew(throw, 0.007, 1, 0)
     bpy.data.objects.remove(ground)
     # pillows lean on the headboard
-    white, grey = mat("cloth.pillow", "#ece9e4", 0.93), mat("cloth.pillowgrey", "#b9b4ac", 0.93)
+    white, grey = mat("cloth.pillow", "#d6d0c7", 0.93), mat("cloth.pillowgrey", "#a8a299", 0.93)
     y0 = D / 2 - 0.05
     pillow("p1", 0.72, 0.5, 0.1, grey, (-0.52, y0 - 0.13, ztop + 0.22), 1.12, 0.03, 1)
     pillow("p2", 0.72, 0.5, 0.1, grey, (0.5, y0 - 0.12, ztop + 0.22), 1.14, -0.05, 2)

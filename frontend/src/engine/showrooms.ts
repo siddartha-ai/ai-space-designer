@@ -1,12 +1,13 @@
 // Finished bedrooms to start from, laid out by hand. Things are placed from the middle of the room, in metres.
 import { rect } from './geometry'
-import { surface, type Kind, type Opening, type Room, type Scene, type SceneObject } from './scene'
+import { surface, type Time, type Kind, type Opening, type Room, type Scene, type SceneObject } from './scene'
 
 type Thing = [kind: Kind, x: number, z: number, more?: Partial<SceneObject>]
 const make = (
   room: Omit<Room, 'id' | 'use' | 'level' | 'x' | 'z'>,
   holes: Partial<Opening>[],
   things: Thing[],
+  time: Time = 'morning',
 ): Scene => ({
   version: 2,
   units: 'm',
@@ -36,7 +37,7 @@ const make = (
     color: null,
     ...more,
   })),
-  lighting: { preset: 'day' },
+  lighting: { preset: time },
 })
 
 /** A small bedroom with blue walls and a wooden bed, seen from outside with two walls taken away. */
@@ -77,7 +78,7 @@ export function oakBedroom(): Scene {
     H = 3.3,
     back = -W / 2,
     right = L / 2
-  const oak = surface('oakpanel', '#9c8262'),
+  const oak = surface('oakpanel', '#94806a'),
     glass = 4.3,
     bed = 0.72
   return make(
@@ -85,7 +86,7 @@ export function oakBedroom(): Scene {
       name: 'Oak and marble bedroom',
       points: rect(L, W),
       height: H,
-      floor: surface('wood', '#c2a684'),
+      floor: surface('wood', '#c4ae92'),
       walls: surface('plaster', '#e4ddd3'),
       ceiling: surface('paint', '#f6f3ee'),
       own_walls: { 0: oak, 3: oak },
@@ -108,6 +109,7 @@ export function oakBedroom(): Scene {
       ['slab', bed, back, { y: 1.55, scale: [1.02, 1.19, 1] }],
       ['channelbed', bed, back + 1.31, {}],
       ['georug', bed - 0.1, back + 2.5, { scale: [1.25, 1, 1.15] }],
+      ['tracklight', bed, back + 1.75, {}],
       ['bedsideset', bed - 1.62, back, { y: 0.44 }],
       ['floatnight', bed + 1.62, back, { y: 0.44 }],
       ['brassglobe', bed - 1.62, back + 0.24, {}],
@@ -117,6 +119,7 @@ export function oakBedroom(): Scene {
       ['sheer', right - 0.12, W / 2 - 0.62, { rotation: -90, scale: [0.9, 1.19, 1] }],
       ['tv', 1.6, W / 2 - 0.25, { rotation: 180, color: '#4a3324' }],
     ],
+    'golden',
   )
 }
 export const SHOWROOMS = { blue: blueBedroom, oak: oakBedroom }

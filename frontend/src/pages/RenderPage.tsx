@@ -4,7 +4,7 @@ import { useQuality, type Quality } from '../engine/quality'
 import SceneView, { type CameraView } from '../engine/SceneView'
 import { toGlb, type Stage } from '../engine/exportScene'
 import { rect } from '../engine/geometry'
-import { isCategory, KINDS, surface, type Kind, type Scene } from '../engine/scene'
+import { isCategory, KINDS, surface, TIMES, type Kind, type Scene, type Time } from '../engine/scene'
 import { cameraOf, setupFor, shotOf, type CameraName, type LightName } from '../engine/shoot'
 import { SHOWROOMS } from '../engine/showrooms'
 import { buildScene, FLOOR_SIZE, STARTERS, starterScene } from '../engine/starters'
@@ -85,7 +85,7 @@ export default function RenderPage() {
       }
     })
   }
-  if (p.get('light') === 'evening') scene.lighting.preset = 'evening'
+  if (Object.hasOwn(TIMES, p.get('light') ?? '')) scene.lighting.preset = p.get('light') as Time
   const quality = p.get('quality')
   useEffect(() => {
     if (quality) useQuality.setState({ quality: quality as Quality })

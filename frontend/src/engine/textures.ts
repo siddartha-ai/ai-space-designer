@@ -50,6 +50,9 @@ export interface FinishOf {
   material: MaterialKey | Matter
   color: string
   tile_cm: number
+  rough?: number | null
+  polish?: number
+  scale?: number
 }
 
 const images = new Map<string, Promise<HTMLImageElement | null>>()
@@ -119,7 +122,21 @@ export async function paint(s: FinishOf, px = 0, full = true) {
   if (!full) return { color, rough: null }
   const rough = document.createElement('canvas')
   rough.width = rough.height = size
-  rough.getContext('2d')!.drawImage(m.canvas, 0, size, size, size, 0, 0, size, size)
+  const rg = rough.getContext('2d')!
+  if (s.rough == null) rg.drawImage(m.canvas, 0, size, size, size, 0, 0, size, size)
+  else {
+    // joints and pores keep their difference around the chosen roughness
+    const img = rg.createImageData(size, size),
+      d = img.data
+    let sum = 0
+    for (let i = n; i < n * 2; i += 4) sum += a[i]
+    const mean = sum / (n / 4)
+    for (let i = 0; i < n; i += 4) {
+      d[i] = d[i + 1] = d[i + 2] = s.rough * 255 + (a[i + n] - mean) * 0.8
+      d[i + 3] = 255
+    }
+    rg.putImageData(img, 0, 0)
+  }
   return { color, rough }
 }
 
@@ -148,12 +165,15 @@ function texture(source: HTMLCanvasElement | HTMLImageElement, color = false) {
 }
 /** Shared by everything with the same finish; callers must not change or dispose of it. */
 export function finish(s: FinishOf): Finish {
-  const key = `${s.material}|${s.color}|${s.tile_cm}`
+  const key = [s.material, s.color, s.tile_cm, s.rough, s.polish || 0, s.scale || 1].join('|')
   let f = cache.get(key)
   if (f) return f
   const look = LOOKS[s.material] ?? LOOKS.paint,
-    unit = look.tiles ? (s.tile_cm || 60) / 100 : 1
-  const material = new THREE.MeshStandardMaterial({ color: s.color, roughness: 0.6 })
+    unit = (look.tiles ? (s.tile_cm || 60) / 100 : 1) * (s.scale || 1)
+  const basic = { color: s.color, roughness: s.rough ?? 0.6 },
+    material = s.polish
+      ? new THREE.MeshPhysicalMaterial({ ...basic, clearcoat: s.polish, clearcoatRoughness: 0.04 })
+      : new THREE.MeshStandardMaterial(basic)
   material.userData.shared = true
   material.name = s.material
   if (s.material === 'metal') material.metalness = 1
