@@ -3,7 +3,7 @@
 import { arrange, SPOTS, type Spot, type Wish } from './arrange'
 import { carryOutAll, type Command, type Part } from './commands'
 import { LIBRARY, samples, type Place } from './library'
-import { isDark, KINDS, TIMES, type Kind, type Scene, type Time } from './scene'
+import { isDark, KINDS, PLAIN_TRIM, TIMES, type Kind, type Scene, type Time } from './scene'
 
 export const SURE = ['sure', 'likely', 'guess'] as const
 export type Sure = (typeof SURE)[number]
@@ -147,7 +147,18 @@ export function applyReading(
     })
   }
   if (has('floor')) finish(r.floor, 'floor')
-  if (has('walls')) finish(r.walls, 'walls')
+  if (has('walls') && r.walls) {
+    finish(r.walls, 'walls')
+    // a painted band that belonged to the old walls would stay behind
+    const trim = s.rooms.find((x) => x.id === room)!.trim
+    if (trim?.beam || (trim && trim.skirting.height > 0.2))
+      commands.push({
+        op: 'trim',
+        rooms: [room],
+        skirting: PLAIN_TRIM.skirting.color,
+        ...(trim.beam ? { beam: r.walls.color ?? LIBRARY.find((x) => x.name === r.walls!.sample)!.color } : {}),
+      })
+  }
   if (has('ceiling')) {
     finish(r.ceiling, 'ceiling')
     if (r.cove != null || r.downlights != null)

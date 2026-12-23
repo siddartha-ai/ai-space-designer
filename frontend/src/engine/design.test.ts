@@ -5,6 +5,7 @@ import { area, overlap, problems } from './geometry'
 import { doorways, fitsIn, footprint } from './plan'
 import { applyReading, partsIn, readColours, readReading, type Choice, type Reading } from './reading'
 import { KINDS, offFloor, type Scene } from './scene'
+import { SHOWROOMS } from './showrooms'
 import { starterScene } from './starters'
 
 /** Everything stands inside its room, off other furniture and clear of the doors */
@@ -70,6 +71,14 @@ test('a picture is fitted to the real room, only with the chosen parts', () => {
   const some = applyReading(was, room.id, reading, { ...all, parts: ['furniture'], without: [2] }).scene
   expect(kinds(some)).not.toContain('armchair')
   expect(some.rooms).toEqual(was.rooms)
+})
+
+test('coloured bands of the old walls do not stay behind', () => {
+  const s = SHOWROOMS.blue(),
+    old = s.rooms[0].trim!,
+    now = applyReading(s, s.rooms[0].id, reading, { ...all, parts: ['walls'] }).scene.rooms[0].trim!
+  expect(now.skirting.color).not.toBe(old.skirting.color)
+  expect(now.beam!.color).not.toBe(old.beam!.color)
 })
 
 test('furniture that stays is worked around, and what does not fit is said', () => {
