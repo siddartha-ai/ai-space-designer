@@ -25,6 +25,8 @@ interface Choices {
 export async function create(page: Page, name: string, kind: string, o: Choices = {}) {
   await page.goto('/app')
   await page.getByRole('link', { name: 'New project' }).click()
+  // the dashboard has buttons with the same names
+  await expect(page.getByRole('heading', { name: 'What are you designing?' })).toBeVisible()
   const next = page.getByRole('button', { name: 'Next' })
   await page.getByText(kind, { exact: true }).first().click()
   await next.click()
