@@ -192,7 +192,7 @@ export default function Landing() {
             <ul className="mt-10 grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
               {GALLERY.map((g) => (
                 <li key={g.img} className={g.wide ? 'lg:col-span-2' : ''}>
-                  <Link to={user ? `/app?new=${g.start}` : `/register?new=${g.start}`} className="group block">
+                  <Link to={user ? `/app/new?kind=${g.start}` : `/register?new=${g.start}`} className="group block">
                     <div className="h-72 overflow-hidden rounded-xl sm:h-96">
                       <img
                         src={`${import.meta.env.BASE_URL}gallery/${g.img}.webp`}

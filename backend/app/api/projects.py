@@ -105,6 +105,8 @@ def update_project(
     project = _own(db, user, project_id)
     if body.name is not None:
         project.name = body.name
+    if body.category is not None:
+        project.category = body.category
     if body.scene is not None:
         project.scene = body.scene.model_dump()
     project.updated_at = datetime.now(UTC)
@@ -165,8 +167,7 @@ def list_designs(
     )
 
 
-@router.delete("/designs/{design_id}", status_code=204)
-def delete_design(design_id: uuid.UUID, user: CurrentUser, db: Db) -> None:
+def _own_design(db: Db, user: User, design_id: uuid.UUID) -> Design:
     design = db.scalar(
         select(Design)
         .join(Design.project)
@@ -174,5 +175,15 @@ def delete_design(design_id: uuid.UUID, user: CurrentUser, db: Db) -> None:
     )
     if not design:
         raise HTTPException(404, "Saved design not found.")
-    db.delete(design)
+    return design
+
+
+@router.get("/designs/{design_id}")
+def get_design(design_id: uuid.UUID, user: CurrentUser, db: Db) -> DesignOut:
+    return _design_out(_own_design(db, user, design_id))
+
+
+@router.delete("/designs/{design_id}", status_code=204)
+def delete_design(design_id: uuid.UUID, user: CurrentUser, db: Db) -> None:
+    db.delete(_own_design(db, user, design_id))
     db.commit()

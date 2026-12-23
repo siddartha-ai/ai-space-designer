@@ -1,0 +1,435 @@
+import { useEffect, useRef, type ReactNode } from 'react'
+import { area, dist, rectSize, stairPlan, riseOf } from '../engine/geometry'
+import * as plan from '../engine/plan'
+import {
+  FLOORS,
+  formatArea,
+  formatLength,
+  KINDS,
+  MATERIALS,
+  surface,
+  WALLS,
+  type MaterialKey,
+  type Opening,
+  type Room,
+  type Scene,
+  type Surface,
+} from '../engine/scene'
+import { useEditor } from '../stores/editor'
+import { LengthField } from './LengthField'
+
+const Title = ({ children, note }: { children: ReactNode; note?: string }) => (
+  <div>
+    <h2 className="text-xl break-words">{children}</h2>
+    {note && <p className="text-mute">{note}</p>}
+  </div>
+)
+const Danger = ({ onClick, children }: { onClick: () => void; children: ReactNode }) => (
+  <button className="btn-line w-full text-wine" onClick={onClick}>
+    {children}
+  </button>
+)
+
+/** Everything that can be changed about the thing that is picked. */
+export function Properties() {
+  const scene = useEditor((s) => s.scene)!,
+    selection = useEditor((s) => s.selection),
+    change = useEditor((s) => s.change),
+    select = useEditor((s) => s.select)
+  const remove = (id: string) => {
+    change(plan.removeItem(scene, id))
+    select(null)
+  }
+  if (!selection) return <Whole scene={scene} />
+  if (selection.type === 'room')
+    return <RoomPanel key={selection.id} room={scene.rooms.find((r) => r.id === selection.id)!} scene={scene} />
+  if (selection.type === 'wall')
+    return <WallPanel room={scene.rooms.find((r) => r.id === selection.id)!} wall={selection.wall} scene={scene} />
+  if (selection.type === 'opening')
+    return (
+      <OpeningPanel
+        o={scene.openings.find((o) => o.id === selection.id)!}
+        scene={scene}
+        onRemove={() => remove(selection.id)}
+      />
+    )
+  if (selection.type === 'partition') {
+    const p = scene.partitions.find((x) => x.id === selection.id)!,
+      room = scene.rooms.find((r) => r.id === p.room_id)!,
+      length = dist(p.a, p.b)
+    return (
+      <div className="space-y-5">
+        <Title note={`In ${room.name}`}>Inside wall</Title>
+        <LengthField
+          label="Length"
+          value={length}
+          units={scene.units}
+          min={0.3}
+          max={60}
+          onChange={(v) =>
+            change(
+              plan.movePartition(scene, p.id, {
+                b: [p.a[0] + ((p.b[0] - p.a[0]) / length) * v, p.a[1] + ((p.b[1] - p.a[1]) / length) * v],
+              }),
+            )
+          }
+        />
+        <Danger onClick={() => remove(p.id)}>Remove wall</Danger>
+      </div>
+    )
+  }
+  if (selection.type === 'stairs') {
+    const s = scene.stairs.find((x) => x.id === selection.id)!,
+      room = scene.rooms.find((r) => r.id === s.room_id)!,
+      rise = riseOf(scene, room),
+      { steps, w, d } = stairPlan(s, rise)
+    return (
+      <div className="space-y-5">
+        <Title
+          note={`${steps} steps of ${Math.round((rise / steps) * 1000) / 10} cm. Takes ${formatLength(w, scene.units)} × ${formatLength(d, scene.units)}.`}
+        >
+          Stairs
+        </Title>
+        <label className="block font-medium">
+          Shape
+          <select
+            value={s.shape}
+            onChange={(e) => change(plan.editStairs(scene, s.id, { shape: e.target.value as 'u' | 'straight' }))}
+            className="field mt-1 h-11 font-normal"
+          >
+            <option value="u">Turns back halfway</option>
+            <option value="straight">Straight</option>
+          </select>
+        </label>
+        <LengthField
+          label="Width of the steps"
+          value={s.width}
+          units={scene.units}
+          min={0.6}
+          max={3}
+          onChange={(width) => change(plan.editStairs(scene, s.id, { width }))}
+        />
+        <button
+          className="btn-line w-full"
+          onClick={() => change(plan.editStairs(scene, s.id, { rotation: ((s.rotation + 270) % 360) as 0 }))}
+        >
+          Turn a quarter
+        </button>
+        <Danger onClick={() => remove(s.id)}>Remove stairs</Danger>
+      </div>
+    )
+  }
+  const o = scene.objects.find((x) => x.id === selection.id)!,
+    k = KINDS[o.kind]
+  return (
+    <div className="space-y-5">
+      <Title note={`${formatLength(k.w, scene.units)} × ${formatLength(k.d, scene.units)}`}>{k.name}</Title>
+      <Danger onClick={() => remove(o.id)}>Remove</Danger>
+    </div>
+  )
+}
+
+function Whole({ scene }: { scene: Scene }) {
+  const change = useEditor((s) => s.change),
+    total = scene.rooms.reduce((n, r) => n + area(r.points), 0)
+  return (
+    <div className="space-y-5">
+      <Title
+        note={`${formatArea(total, scene.units)} of floor in ${scene.rooms.length} ${scene.rooms.length === 1 ? 'room' : 'rooms'}`}
+      >
+        Whole design
+      </Title>
+      <fieldset>
+        <legend className="font-medium">Light</legend>
+        <div className="mt-1.5 flex gap-2">
+          {(
+            [
+              ['day', 'Daylight'],
+              ['evening', 'Evening'],
+            ] as const
+          ).map(([p, n]) => (
+            <button
+              key={p}
+              aria-pressed={scene.lighting.preset === p}
+              onClick={() => change({ ...scene, lighting: { preset: p } })}
+              className="btn-line flex-1 aria-pressed:border-wine aria-pressed:bg-wine aria-pressed:text-white"
+            >
+              {n}
+            </button>
+          ))}
+        </div>
+      </fieldset>
+      <p className="text-mute">Pick a room, wall, door or window to change it.</p>
+    </div>
+  )
+}
+
+function RoomPanel({ room, scene }: { room: Room; scene: Scene }) {
+  const change = useEditor((s) => s.change),
+    select = useEditor((s) => s.select),
+    size = rectSize(room.points)
+  const set = (part: Partial<Room>) => change(plan.editRoom(scene, room.id, part))
+  return (
+    <div className="space-y-5">
+      <label className="block font-medium">
+        Room name
+        <input
+          key={room.name}
+          defaultValue={room.name}
+          maxLength={80}
+          className="field mt-1 h-11 font-normal"
+          onKeyDown={(e) => e.key === 'Enter' && e.currentTarget.blur()}
+          onBlur={(e) => {
+            const name = e.target.value.trim()
+            if (name && name !== room.name) set({ name })
+            else e.target.value = room.name
+          }}
+        />
+      </label>
+      {size ? (
+        <div className="grid grid-cols-2 gap-3">
+          <LengthField
+            label="Length"
+            value={size.length}
+            units={scene.units}
+            min={0.8}
+            max={80}
+            onChange={(length) => change(plan.setRoomSize(scene, room.id, { length }))}
+          />
+          <LengthField
+            label="Width"
+            value={size.width}
+            units={scene.units}
+            min={0.8}
+            max={80}
+            onChange={(width) => change(plan.setRoomSize(scene, room.id, { width }))}
+          />
+        </div>
+      ) : (
+        <p className="text-mute">
+          {formatArea(area(room.points), scene.units)}, {room.points.length} walls. Pick a wall to change its length.
+        </p>
+      )}
+      <LengthField
+        label="Height"
+        value={room.height}
+        units={scene.units}
+        min={2}
+        max={20}
+        onChange={(h) => change(plan.setRoomHeight(scene, room.id, h))}
+      />
+      <Finish label="Floor" list={FLOORS} value={room.floor} onChange={(floor) => set({ floor })} />
+      <Finish label="Walls" list={WALLS} value={room.walls} onChange={(walls) => set({ walls })} />
+      <div className="grid grid-cols-2 gap-2">
+        <button
+          className="btn-line px-2"
+          onClick={() => {
+            const [s, id] = plan.duplicateRoom(scene, room.id)
+            change(s)
+            select({ type: 'room', id })
+          }}
+        >
+          Duplicate
+        </button>
+        <button className="btn-line px-2" onClick={() => change(plan.turnRoom(scene, room.id))}>
+          Turn a quarter
+        </button>
+      </div>
+      {scene.rooms.length > 1 && (
+        <Danger
+          onClick={() => {
+            change(plan.removeRooms(scene, [room.id]))
+            select(null)
+          }}
+        >
+          Remove room
+        </Danger>
+      )}
+    </div>
+  )
+}
+
+function WallPanel({ room, wall, scene }: { room: Room; wall: number; scene: Scene }) {
+  const change = useEditor((s) => s.change),
+    select = useEditor((s) => s.select)
+  const a = room.points[wall],
+    b = room.points[(wall + 1) % room.points.length],
+    length = dist(a, b)
+  const add = (kind: Opening['kind']) => {
+    const [s, id] = plan.addOpening(scene, kind, {
+      host: room.id,
+      wall,
+      length,
+      height: room.height,
+      offset: length / 2,
+    })
+    if (id) {
+      change(s)
+      select({ type: 'opening', id })
+    }
+  }
+  return (
+    <div className="space-y-5">
+      <Title note={room.name}>Wall</Title>
+      <LengthField
+        label="Length"
+        value={length}
+        units={scene.units}
+        min={0.3}
+        max={80}
+        onChange={(v) => change(plan.setWallLength(scene, room.id, wall, v))}
+      />
+      <div className="grid grid-cols-3 gap-2">
+        {(['door', 'window', 'opening'] as const).map((k) => (
+          <button key={k} className="btn-line px-1 capitalize" disabled={length < 0.7} onClick={() => add(k)}>
+            + {k}
+          </button>
+        ))}
+      </div>
+      <Finish
+        label="Finish on every wall"
+        list={WALLS}
+        value={room.walls}
+        onChange={(walls) => change(plan.editRoom(scene, room.id, { walls }))}
+      />
+      <button
+        className="btn-line w-full"
+        disabled={length < 1.2}
+        onClick={() => {
+          change(plan.stepWall(scene, room.id, wall))
+          select({ type: 'room', id: room.id })
+        }}
+      >
+        Push out half of this wall
+      </button>
+      <button className="btn-line w-full" onClick={() => select({ type: 'room', id: room.id })}>
+        Go to {room.name}
+      </button>
+    </div>
+  )
+}
+
+const OPENING = { door: 'Door', window: 'Window', opening: 'Opening' }
+function OpeningPanel({ o, scene, onRemove }: { o: Opening; scene: Scene; onRemove: () => void }) {
+  const change = useEditor((s) => s.change),
+    h = plan.hostOf(scene, o),
+    units = scene.units
+  const set = (part: Partial<Opening>) => change(plan.editOpening(scene, o.id, part))
+  return (
+    <div className="space-y-5">
+      <Title note={`In a wall of ${h.room.name}`}>{OPENING[o.kind]}</Title>
+      <label className="block font-medium">
+        Kind
+        <select
+          value={o.kind}
+          className="field mt-1 h-11 font-normal"
+          onChange={(e) => {
+            const kind = e.target.value as Opening['kind']
+            set({ kind, ...(kind === 'window' ? { sill: 0.9, height: 1.3 } : { sill: 0, height: 2.1 }) })
+          }}
+        >
+          {Object.entries(OPENING).map(([k, n]) => (
+            <option key={k} value={k}>
+              {n}
+            </option>
+          ))}
+        </select>
+      </label>
+      <div className="grid grid-cols-2 gap-3">
+        <LengthField
+          label="Width"
+          value={o.width}
+          units={units}
+          min={0.3}
+          max={Math.max(0.3, h.length)}
+          onChange={(width) => set({ width })}
+        />
+        <LengthField
+          label="Height"
+          value={o.height}
+          units={units}
+          min={0.3}
+          max={h.height}
+          onChange={(height) => set({ height })}
+        />
+        {o.kind === 'window' && (
+          <LengthField
+            label="Above floor"
+            value={o.sill}
+            units={units}
+            min={0}
+            max={h.height - 0.3}
+            onChange={(sill) => set({ sill })}
+          />
+        )}
+        <LengthField
+          label="From corner"
+          value={Math.max(0, o.offset - o.width / 2)}
+          units={units}
+          min={0}
+          max={Math.max(0, h.length - o.width)}
+          onChange={(v) => set({ offset: v + o.width / 2 })}
+        />
+      </div>
+      <Danger onClick={onRemove}>Remove {OPENING[o.kind].toLowerCase()}</Danger>
+    </div>
+  )
+}
+
+function Finish({
+  label,
+  list,
+  value,
+  onChange,
+}: {
+  label: string
+  list: MaterialKey[]
+  value: Surface
+  onChange: (s: Surface) => void
+}) {
+  return (
+    <div className="grid grid-cols-[minmax(0,1fr)_48px] items-end gap-2">
+      <label className="font-medium">
+        {label}
+        <select
+          value={value.material}
+          onChange={(e) => onChange(surface(e.target.value as MaterialKey))}
+          className="field mt-1 h-11 font-normal"
+        >
+          {list.map((m) => (
+            <option key={m} value={m}>
+              {MATERIALS[m].name}
+            </option>
+          ))}
+        </select>
+      </label>
+      <Colour value={value.color} label={`${label} colour`} onPick={(color) => onChange({ ...value, color })} />
+    </div>
+  )
+}
+/** Reports a colour once the picker closes, not on every move inside it. */
+export function Colour({ value, label, onPick }: { value: string; label: string; onPick: (c: string) => void }) {
+  const ref = useRef<HTMLInputElement>(null),
+    pick = useRef(onPick)
+  useEffect(() => {
+    pick.current = onPick
+  })
+  useEffect(() => {
+    const el = ref.current!,
+      f = () => pick.current(el.value)
+    el.addEventListener('change', f)
+    return () => el.removeEventListener('change', f)
+  }, [])
+  useEffect(() => {
+    ref.current!.value = value
+  }, [value])
+  return (
+    <input
+      ref={ref}
+      type="color"
+      defaultValue={value}
+      aria-label={label}
+      className="h-11 w-full cursor-pointer rounded-lg border border-line bg-white p-1"
+    />
+  )
+}

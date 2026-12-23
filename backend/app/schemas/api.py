@@ -6,7 +6,17 @@ from pydantic import BaseModel, ConfigDict, EmailStr, Field, StringConstraints
 
 from app.schemas.scene import Scene, Strict
 
-Category = Literal["room", "home", "hotel", "cafe", "restaurant", "office", "building"]
+Category = Literal[
+    "room",
+    "home",
+    "apartment",
+    "cafe",
+    "restaurant",
+    "hotel",
+    "office",
+    "commercial",
+    "building",
+]
 Name = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=120)]
 
 
@@ -40,6 +50,7 @@ class ProjectIn(Strict):
 
 class ProjectPatch(Strict):
     name: Name | None = None
+    category: Category | None = None
     scene: Scene | None = None
 
 

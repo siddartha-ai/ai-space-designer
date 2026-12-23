@@ -6,16 +6,47 @@ export interface Surface {
   color: string
   tile_cm: number
 }
+export type Point = [x: number, z: number]
+/** `points` are the inside corners, clockwise on the plan. Wall i runs from corner i to the next. */
 export interface Room {
   id: string
   name: string
+  use: 'room' | 'hallway'
   level: number
   x: number
   z: number
-  size: { length: number; width: number; height: number }
+  points: Point[]
+  height: number
   floor: Surface
   walls: Surface
   ceiling: Surface
+}
+export interface Partition {
+  id: string
+  room_id: string
+  a: Point
+  b: Point
+}
+export type OpeningKind = 'door' | 'window' | 'opening'
+/** A hole in a wall. `offset` is measured from the start of the wall to the middle of the hole. */
+export interface Opening {
+  id: string
+  kind: OpeningKind
+  host: string
+  wall: number
+  offset: number
+  width: number
+  height: number
+  sill: number
+}
+export interface Stairs {
+  id: string
+  room_id: string
+  shape: 'straight' | 'u'
+  x: number
+  z: number
+  rotation: 0 | 90 | 180 | 270
+  width: number
 }
 export interface SceneObject {
   id: string
@@ -28,12 +59,20 @@ export interface SceneObject {
   color: string | null
 }
 export interface Scene {
-  version: 1
+  version: 2
   units: Units
+  levels: { name: string }[]
   rooms: Room[]
+  partitions: Partition[]
+  openings: Opening[]
+  stairs: Stairs[]
   objects: SceneObject[]
   lighting: { preset: 'day' | 'evening' }
 }
+/** What the person has picked in the editor. For a wall, `id` is its room. */
+export type Selection =
+  | { type: 'room' | 'opening' | 'partition' | 'stairs' | 'object'; id: string }
+  | { type: 'wall'; id: string; wall: number }
 
 export const MATERIALS = {
   marble: { name: 'Marble', color: '#f1efec', tile: 60, rough: 0.14 },
@@ -110,18 +149,47 @@ export type Kind = keyof typeof KINDS
 export const CATEGORIES = {
   room: 'Room',
   home: 'Home',
-  hotel: 'Hotel',
+  apartment: 'Apartment',
   cafe: 'Cafe',
   restaurant: 'Restaurant',
+  hotel: 'Hotel',
   office: 'Office',
-  building: 'Custom building',
+  commercial: 'Commercial building',
+  building: 'Custom',
 } as const
 export type Category = keyof typeof CATEGORIES
 export const CATEGORY_KEYS = Object.keys(CATEGORIES) as Category[]
 export const isCategory = (v: unknown): v is Category => typeof v === 'string' && Object.hasOwn(CATEGORIES, v)
 
+export const PER_UNIT = { m: 1, ft: 0.3048, in: 0.0254 } as const
+export const UNIT_NAMES = { m: 'metres', ft: 'feet', in: 'inches' } as const
+const DIGITS = { m: 2, ft: 2, in: 1 } as const
+
+/** Metres as a plain number in the chosen unit, for input fields. */
+export const inUnits = (metres: number, units: Units) => +(metres / PER_UNIT[units]).toFixed(DIGITS[units])
 export function formatLength(metres: number, units: Units): string {
-  if (units === 'ft') return `${+(metres / 0.3048).toFixed(1)} ft`
-  if (units === 'in') return `${Math.round(metres / 0.0254)} in`
+  if (units === 'ft') return `${+(metres / PER_UNIT.ft).toFixed(1)} ft`
+  if (units === 'in') return `${Math.round(metres / PER_UNIT.in)} in`
   return `${+metres.toFixed(2)} m`
 }
+export function formatArea(m2: number, units: Units): string {
+  return units === 'm' ? `${m2.toFixed(1)} m²` : `${Math.round(m2 / PER_UNIT.ft ** 2).toLocaleString()} sq ft`
+}
+
+/** Reads what a person typed, such as 4.2, 4.2m, 420cm, 12' 6" or 12 ft 6 in. Gives metres, or null. */
+export function parseLength(text: string, units: Units): number | null {
+  const t = text
+    .trim()
+    .toLowerCase()
+    .replace(/(\d),(\d)/g, '$1.$2')
+    .replace(/[’′]/g, "'")
+    .replace(/[”″]|''/g, '"')
+  const feet = t.match(/^(\d+(?:\.\d+)?)\s*(?:'|ft|feet|foot)\s*(?:(\d+(?:\.\d+)?)\s*(?:"|in|inch|inches)?)?$/)
+  if (feet) return +feet[1] * PER_UNIT.ft + +(feet[2] ?? 0) * PER_UNIT.in
+  const one = t.match(/^(\d*\.?\d+)\s*(m|metres?|meters?|cm|mm|"|in|inch|inches)?$/)
+  if (!one) return null
+  const u = one[2]
+  return +one[1] * (!u ? PER_UNIT[units] : u === 'cm' ? 0.01 : u === 'mm' ? 0.001 : u.startsWith('m') ? 1 : PER_UNIT.in)
+}
+
+export const newId = (prefix: string) => `${prefix}-${crypto.randomUUID().slice(0, 8)}`
