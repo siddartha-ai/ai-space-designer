@@ -9,6 +9,7 @@ import { useAuth } from './stores/auth'
 const Dashboard = lazy(() => import('./pages/Dashboard'))
 const NewProject = lazy(() => import('./pages/NewProject'))
 const ProjectPage = lazy(() => import('./pages/ProjectPage'))
+const Credits = lazy(() => import('./pages/Credits'))
 const RenderPage = import.meta.env.DEV ? lazy(() => import('./pages/RenderPage')) : null
 const Router = STATIC ? MemoryRouter : BrowserRouter
 const Message = ({ title, children }: { title: string; children: ReactNode }) => (
@@ -82,6 +83,7 @@ export default function App() {
                 </Private>
               }
             />
+            <Route path="/credits" element={<Credits />} />
             {RenderPage && <Route path="/render" element={<RenderPage />} />}
             <Route
               path="*"

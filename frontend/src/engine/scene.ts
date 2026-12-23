@@ -74,29 +74,48 @@ export type Selection =
   | { type: 'room' | 'opening' | 'partition' | 'stairs' | 'object'; id: string }
   | { type: 'wall'; id: string; wall: number }
 
+interface Material {
+  name: string
+  color: string
+  /** Size of one tile in cm. 0 when the pattern has a fixed size */
+  tile: number
+}
+const M = (name: string, color: string, tile = 0): Material => ({ name, color, tile })
 export const MATERIALS = {
-  marble: { name: 'Marble', color: '#f1efec', tile: 60, rough: 0.14 },
-  granite: { name: 'Granite', color: '#8d8b8a', tile: 60, rough: 0.25 },
-  terrazzo: { name: 'Terrazzo', color: '#ece4da', tile: 80, rough: 0.3 },
-  tile: { name: 'Plain tile', color: '#d9cfc4', tile: 30, rough: 0.3 },
-  terracotta: { name: 'Terracotta', color: '#bd6746', tile: 30, rough: 0.8 },
-  checker: { name: 'Checkerboard', color: '#2b2829', tile: 40, rough: 0.22 },
-  wood: { name: 'Wood planks', color: '#bb8a58', tile: 0, rough: 0.55 },
-  herringbone: { name: 'Herringbone wood', color: '#ad7a4a', tile: 0, rough: 0.5 },
-  concrete: { name: 'Concrete', color: '#a7a5a1', tile: 0, rough: 0.75 },
-  carpet: { name: 'Carpet', color: '#a99c90', tile: 0, rough: 1 },
-  paint: { name: 'Paint', color: '#ecd2c7', tile: 0, rough: 0.95 },
-  brick: { name: 'Brick', color: '#a3553f', tile: 0, rough: 0.95 },
-  subway: { name: 'Subway tile', color: '#f3f1ec', tile: 0, rough: 0.2 },
-  panel: { name: 'Wood panelling', color: '#8a5a37', tile: 0, rough: 0.6 },
-  stripe: { name: 'Striped wallpaper', color: '#c98a7d', tile: 0, rough: 0.95 },
-} as const
+  marble: M('Marble', '#f1efec', 60),
+  travertine: M('Travertine', '#dccbb0', 60),
+  granite: M('Granite', '#8d8b8a', 60),
+  slate: M('Slate', '#5b6167', 60),
+  terrazzo: M('Terrazzo', '#ece4da'),
+  tile: M('Plain tile', '#d9cfc4', 30),
+  hexagon: M('Hexagon tile', '#eeeae4', 20),
+  zellige: M('Handmade tile', '#4d8577', 10),
+  terracotta: M('Terracotta', '#bd6746', 30),
+  checker: M('Checkerboard', '#2b2829', 40),
+  wood: M('Wood planks', '#bb8a58'),
+  herringbone: M('Herringbone wood', '#ad7a4a'),
+  concrete: M('Concrete', '#a7a5a1'),
+  carpet: M('Carpet', '#a99c90'),
+  paint: M('Paint', '#ecd2c7'),
+  plaster: M('Clay plaster', '#d8cbbb'),
+  brick: M('Brick', '#a3553f'),
+  stone: M('Split stone', '#b5a48e'),
+  subway: M('Subway tile', '#f3f1ec'),
+  panel: M('Wood panelling', '#8a5a37'),
+  stripe: M('Striped wallpaper', '#c98a7d'),
+  fabric: M('Fabric wall covering', '#c9bba8'),
+  metal: M('Brushed metal', '#b9b7b4'),
+} satisfies Record<string, Material>
 export type MaterialKey = keyof typeof MATERIALS
 export const FLOORS: MaterialKey[] = [
   'marble',
+  'travertine',
   'granite',
+  'slate',
   'terrazzo',
   'tile',
+  'hexagon',
+  'zellige',
   'terracotta',
   'checker',
   'wood',
@@ -106,14 +125,22 @@ export const FLOORS: MaterialKey[] = [
 ]
 export const WALLS: MaterialKey[] = [
   'paint',
-  'marble',
-  'tile',
-  'subway',
-  'brick',
-  'concrete',
+  'plaster',
+  'stripe',
+  'fabric',
   'panel',
   'wood',
-  'stripe',
+  'brick',
+  'stone',
+  'concrete',
+  'subway',
+  'zellige',
+  'tile',
+  'hexagon',
+  'marble',
+  'travertine',
+  'slate',
+  'metal',
 ]
 export const surface = (material: MaterialKey, color?: string): Surface => ({
   material,
@@ -124,24 +151,30 @@ export const surface = (material: MaterialKey, color?: string): Surface => ({
 const WOOD = '#8a5a37'
 // w and d are the footprint in metres
 export const KINDS = {
-  sofa: { name: 'Sofa', w: 2.2, d: 0.9, color: '#9e3b3f' },
-  armchair: { name: 'Armchair', w: 0.9, d: 0.9, color: '#d9a08f' },
-  coffeetable: { name: 'Coffee table', w: 1.1, d: 0.6, color: WOOD },
+  sofa: { name: 'Sofa', w: 2.2, d: 0.95, color: '#b9a48e' },
+  velvetsofa: { name: 'Curved velvet sofa', w: 2.25, d: 1.05, color: '#7d2b36' },
+  leathersofa: { name: 'Leather sofa', w: 2.75, d: 0.95, color: '#6b4128' },
+  armchair: { name: 'Armchair', w: 0.95, d: 0.95, color: '#c98a7d' },
+  loungechair: { name: 'Lounge chair', w: 0.85, d: 0.6, color: '#c4693f' },
+  pouf: { name: 'Floor cushion', w: 0.62, d: 0.62, color: '#9e3b3f' },
+  coffeetable: { name: 'Coffee table', w: 1.1, d: 0.6, color: '#c9a27e' },
+  sidetable: { name: 'Side table', w: 0.46, d: 0.46, color: WOOD },
   cafeset: { name: 'Cafe table with 2 chairs', w: 1.75, d: 0.75, color: '#9e3b3f' },
-  dining: { name: 'Dining table with 4 chairs', w: 1.6, d: 1.9, color: WOOD },
-  chair: { name: 'Chair', w: 0.5, d: 0.5, color: '#9e3b3f' },
+  dining: { name: 'Dining table with 4 chairs', w: 1.6, d: 1.9, color: '#a9764a' },
+  chair: { name: 'Chair', w: 0.5, d: 0.6, color: '#9e3b3f' },
   stool: { name: 'Bar stool', w: 0.42, d: 0.42, color: WOOD },
   counter: { name: 'Counter', w: 3, d: 0.75, color: '#8c2f3b' },
-  bed: { name: 'Double bed', w: 1.8, d: 2.15, color: '#a94a4d' },
-  nightstand: { name: 'Bedside table', w: 0.48, d: 0.42, color: WOOD },
+  bed: { name: 'Double bed', w: 1.8, d: 2.15, color: '#a85c55' },
+  nightstand: { name: 'Bedside table', w: 0.48, d: 0.44, color: '#c9a27e' },
   wardrobe: { name: 'Wardrobe', w: 1.6, d: 0.6, color: '#c9a27e' },
   desk: { name: 'Desk with chair', w: 1.2, d: 1.1, color: WOOD },
   tv: { name: 'TV unit', w: 1.7, d: 0.42, color: WOOD },
   shelf: { name: 'Shelf', w: 1.1, d: 0.34, color: WOOD },
-  plant: { name: 'Plant', w: 0.55, d: 0.55, color: '#c97b5c' },
-  rug: { name: 'Rug', w: 2.4, d: 1.7, color: '#d8a596' },
-  lamp: { name: 'Floor lamp', w: 0.42, d: 0.42, color: '#2b2627' },
-  pendant: { name: 'Hanging lamp', w: 0.5, d: 0.5, color: '#d9a441' },
+  plant: { name: 'Plant', w: 0.75, d: 0.75, color: '#c97b5c' },
+  basket: { name: 'Basket', w: 0.46, d: 0.42, color: '#c9a27e' },
+  rug: { name: 'Rug', w: 2.4, d: 1.7, color: '#d3b7a6' },
+  lamp: { name: 'Floor lamp', w: 0.46, d: 0.46, color: '#2b2627' },
+  pendant: { name: 'Hanging lamp', w: 0.5, d: 0.5, color: '#c99a45' },
   art: { name: 'Wall picture', w: 0.95, d: 0.05, color: '#9e3b3f' },
 } as const
 export type Kind = keyof typeof KINDS

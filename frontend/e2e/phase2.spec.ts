@@ -156,3 +156,14 @@ test('buildings: many rooms, stairs, floors that are copied, renamed and removed
   await expect(list(page).getByRole('button', { name: /^Room 101 copy/ })).toBeHidden()
   await saved(page)
 })
+
+test('picture quality is kept on this computer, and credits are public', async ({ page }) => {
+  await create(page, 'Looks', 'Cafe')
+  const quality = page.getByLabel('Picture quality')
+  await quality.selectOption('Balanced')
+  await expect(page.locator('canvas')).toBeVisible()
+  await page.reload()
+  await expect(quality).toHaveValue('balanced')
+  await page.goto('/credits')
+  await expect(page.getByRole('link', { name: 'Glam velvet sofa' })).toBeVisible()
+})
