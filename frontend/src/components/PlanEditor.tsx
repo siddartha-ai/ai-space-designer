@@ -18,17 +18,26 @@ import * as plan from '../engine/plan'
 import {
   formatArea,
   formatLength,
+  FURNITURE,
+  hangs,
+  KINDS,
+  OPENINGS,
   PER_UNIT,
-  type OpeningKind,
+  type Kind,
+  type OpeningType,
   type Point,
   type Room,
   type Scene,
+  type SceneObject,
   type Selection,
+  sizeOf,
 } from '../engine/scene'
 import { useEditor } from '../stores/editor'
 import { HoleMark, LINE, ObjectMark, Partitions, RoomHoles, StairsMark, WallBand } from './PlanParts'
 
-export type Tool = 'select' | 'room' | 'hallway' | 'wall' | OpeningKind | 'stairs'
+export type Tool = 'select' | 'room' | 'hallway' | 'wall' | OpeningType | 'stairs' | 'measure'
+const isOpening = (t: Tool): t is OpeningType => Object.hasOwn(OPENINGS, t)
+const LAYER = { flat: 0, floor: 1, wall: 1, hang: 2, ceiling: 3 }
 const PICK = '#e0532f'
 interface View {
   x: number
@@ -53,11 +62,17 @@ export function PlanEditor({
   onDone,
   fit,
   onHint,
+  onDrop,
+  useGrid = true,
 }: {
   tool: Tool
   onDone: () => void
   fit: number
   onHint: (s: string) => void
+  /** Furniture dropped at a point on the plan */
+  onDrop: (kind: Kind, at: Point) => void
+  /** Shows the grid and lines things up with it */
+  useGrid?: boolean
 }) {
   const scene = useEditor((s) => s.scene)!,
     level = useEditor((s) => s.level),
@@ -70,9 +85,10 @@ export function PlanEditor({
     pointers = useRef(new Map<number, Point>()),
     pinch = useRef<{ d: number; at: Point; view: View } | null>(null)
   const [draft, setDraft] = useState<{ a: Point; b: Point } | null>(null),
-    [ghost, setGhost] = useState<Point | null>(null)
+    [ghost, setGhost] = useState<Point | null>(null),
+    [tapes, setTapes] = useState<[Point, Point][]>([])
   const units = scene.units,
-    grid = units === 'm' ? 0.1 : units === 'ft' ? 0.5 * PER_UNIT.ft : 6 * PER_UNIT.in
+    grid = !useGrid ? 0 : units === 'm' ? 0.1 : units === 'ft' ? 0.5 * PER_UNIT.ft : 6 * PER_UNIT.in
   const rooms = scene.rooms.filter((r) => r.level === level)
 
   useLayoutEffect(() => {
@@ -100,6 +116,7 @@ export function PlanEditor({
     setMode(tool)
     setDraft(null)
     setGhost(null)
+    setTapes([])
   }
 
   const v = view ?? { x: -5, y: -5, k: 50 }
@@ -157,10 +174,10 @@ export function PlanEditor({
       if (moved) setView({ ...start, x: start.x - (x - from[0]) / start.k, y: start.y - (y - from[1]) / start.k })
     }
   }
-  const place = (kind: OpeningKind, p: Point) => {
+  const place = (type: OpeningType, p: Point) => {
     const spot = plan.nearestWall(scene, level, p, Math.max(0.5, 24 / v.k))
-    if (!spot) return onHint(`Click on a wall to place the ${kind}.`)
-    const [next, id] = plan.addOpening(scene, kind, spot)
+    if (!spot) return onHint(`Click on a wall to place the ${OPENINGS[type].name.toLowerCase()}.`)
+    const [next, id] = plan.addOpening(scene, type, spot)
     if (!id) return onHint('There is no room for it on this wall.')
     change(next)
     select({ type: 'opening', id })
@@ -171,13 +188,24 @@ export function PlanEditor({
     if (e.button === 1 || (e.button === 0 && tool === 'select')) return pan(e)
     if (e.button !== 0) return
     const p = snap(onPlan(e), e.altKey)
-    if (tool === 'door' || tool === 'window' || tool === 'opening') return place(tool, onPlan(e))
+    if (isOpening(tool)) return place(tool, onPlan(e))
     if (tool === 'stairs') {
       const [next, id] = plan.addStairs(scene, level, onPlan(e))
       if (!id) return onHint('Click inside a room that is big enough for stairs.')
       change(next)
       select({ type: 'stairs', id })
       return onDone()
+    }
+    if (tool === 'measure') {
+      const end = (q: Point, free = false) => straight(p, snap(q, free))
+      return begin(e, {
+        move: (q, free) => setDraft({ a: p, b: end(q, free) }),
+        done: (q) => {
+          setDraft(null)
+          if (dist(p, end(q)) > 0.03) setTapes((t) => [...t, [p, end(q)]])
+          else onHint('Drag from one point to the other to measure.')
+        },
+      })
     }
     begin(e, {
       move: (q, free) => setDraft({ a: p, b: tool === 'wall' ? straight(p, snap(q, free)) : snap(q, free) }),
@@ -276,10 +304,7 @@ export function PlanEditor({
       : undefined
   const major = units === 'm' ? 1 : units === 'ft' ? PER_UNIT.ft * 5 : PER_UNIT.ft * 5,
     minor = major / 5
-  const preview =
-    tool === 'door' || tool === 'window' || tool === 'opening'
-      ? ghost && plan.nearestWall(scene, level, ghost, Math.max(0.5, 24 / v.k))
-      : null
+  const preview = isOpening(tool) ? ghost && plan.nearestWall(scene, level, ghost, Math.max(0.5, 24 / v.k)) : null
 
   const label = (p: Point, s: string, o: { angle?: number; bold?: boolean; color?: string; size?: number } = {}) => (
     <text
@@ -317,6 +342,25 @@ export function PlanEditor({
       </g>
     )
   }
+  const tape = (a: Point, b: Point, key: string | number, color = PICK) => {
+    let angle = (Math.atan2(b[1] - a[1], b[0] - a[0]) * 180) / Math.PI
+    if (angle > 90 || angle <= -90) angle += 180
+    return (
+      <g key={key} pointerEvents="none">
+        <path
+          d={`M${a}L${b}`}
+          stroke={color}
+          strokeWidth={px(2)}
+          strokeDasharray={color === PICK ? undefined : `${px(4)} ${px(3)}`}
+        />
+        <circle cx={a[0]} cy={a[1]} r={px(3)} fill={color} />
+        <circle cx={b[0]} cy={b[1]} r={px(3)} fill={color} />
+        {label([(a[0] + b[0]) / 2, (a[1] + b[1]) / 2], formatLength(dist(a, b), units), { bold: true, color, angle })}
+      </g>
+    )
+  }
+  const object = selection?.type === 'object' ? scene.objects.find((o) => o.id === selection.id) : undefined,
+    objectRoom = object && rooms.find((r) => r.id === object.room_id)
   return (
     <svg
       ref={svg}
@@ -333,6 +377,13 @@ export function PlanEditor({
       onPointerUp={up}
       onPointerCancel={up}
       onPointerLeave={() => setGhost(null)}
+      onDragOver={(e) => e.dataTransfer.types.includes(FURNITURE) && e.preventDefault()}
+      onDrop={(e) => {
+        const kind = e.dataTransfer.getData(FURNITURE)
+        if (!Object.hasOwn(KINDS, kind)) return
+        e.preventDefault()
+        onDrop(kind as Kind, onPlan(e))
+      }}
     >
       <defs>
         <pattern id="minor" width={minor} height={minor} patternUnits="userSpaceOnUse">
@@ -342,7 +393,7 @@ export function PlanEditor({
           <path d={`M${major} 0H0V${major}`} fill="none" stroke="#e4d0cb" strokeWidth={px(1)} />
         </pattern>
       </defs>
-      {[...(minor * v.k > 7 ? ['minor'] : []), 'major'].map((id) => (
+      {(useGrid ? [...(minor * v.k > 7 ? ['minor'] : []), 'major'] : []).map((id) => (
         <rect key={id} x={v.x} y={v.y} width={size.w / v.k} height={size.h / v.k} fill={`url(#${id})`} />
       ))}
       {/* the floor below, to line rooms up with */}
@@ -383,13 +434,38 @@ export function PlanEditor({
         <g key={r.id} transform={`translate(${r.x} ${r.z})`} pointerEvents="none">
           <RoomHoles room={r} scene={scene} />
           <Partitions room={r} scene={scene} />
-          <g opacity={0.85}>
-            {scene.objects
-              .filter((o) => o.room_id === r.id)
-              .map((o) => (
-                <ObjectMark key={o.id} o={o} />
-              ))}
-          </g>
+        </g>
+      ))}
+      {rooms.map((r) => (
+        <g
+          key={r.id}
+          transform={`translate(${r.x} ${r.z})`}
+          opacity={0.85}
+          pointerEvents={tool === 'select' ? undefined : 'none'}
+        >
+          {scene.objects
+            .filter((o) => o.room_id === r.id)
+            // rugs lie under the rest, lamps hang over it
+            .sort((a, b) => LAYER[KINDS[a.kind].place] - LAYER[KINDS[b.kind].place])
+            .map((o) => (
+              <g
+                key={o.id}
+                data-object={o.kind}
+                style={{ cursor: o.locked ? 'default' : 'move' }}
+                onPointerDown={(e) => {
+                  if (o.locked) {
+                    if (tool !== 'select' || pointers.current.size) return
+                    e.stopPropagation()
+                    return select({ type: 'object', id: o.id })
+                  }
+                  grab(e, { type: 'object', id: o.id }, (s, d, _p, free) =>
+                    plan.moveObject(s, o.id, r.x + o.x + d[0], r.z + o.z + d[1], free),
+                  )
+                }}
+              >
+                <ObjectMark o={o} />
+              </g>
+            ))}
         </g>
       ))}
       {scene.stairs.map((s) => {
@@ -413,6 +489,19 @@ export function PlanEditor({
           </g>
         )
       })}
+      {object && objectRoom && (
+        <g transform={`translate(${objectRoom.x} ${objectRoom.z})`}>
+          {!hangs(object.kind) && plan.clearances(objectRoom, object).map(([a, b], i) => tape(a, b, i, '#6b4b50'))}
+          <polygon
+            points={plan.footprint(object).join(' ')}
+            fill="none"
+            stroke={PICK}
+            strokeWidth={px(3)}
+            pointerEvents="none"
+          />
+          {!object.locked && !hangs(object.kind) && turnKnob(object, objectRoom)}
+        </g>
+      )}
       {selection?.type === 'stairs' &&
         scene.stairs
           .filter((s) => s.id === selection.id)
@@ -488,7 +577,7 @@ export function PlanEditor({
                 onPointerDown={(e) =>
                   grab(e, { type: 'partition', id: p.id }, (s, d, _p, free) => {
                     const q = s.partitions.find((x) => x.id === p.id)!,
-                      g = free ? 0.001 : grid,
+                      g = free || !grid ? 0.001 : grid,
                       dx = Math.round(d[0] / g) * g,
                       dz = Math.round(d[1] / g) * g
                     return plan.movePartition(s, p.id, { a: [q.a[0] + dx, q.a[1] + dz], b: [q.b[0] + dx, q.b[1] + dz] })
@@ -591,8 +680,11 @@ export function PlanEditor({
             }}
           />
         ))}
-      {preview && ghost && <Ghost scene={scene} spot={preview} kind={tool as OpeningKind} />}
+      {preview && ghost && <Ghost scene={scene} spot={preview} type={tool as OpeningType} />}
+      {tapes.map(([a, b], i) => tape(a, b, i))}
+      {draft && tool === 'measure' && tape(draft.a, draft.b, 'now')}
       {draft &&
+        tool !== 'measure' &&
         (tool === 'wall' ? (
           <g pointerEvents="none">
             <path d={`M${draft.a}L${draft.b}`} stroke={PICK} strokeWidth={PARTITION} />
@@ -624,6 +716,28 @@ export function PlanEditor({
     </svg>
   )
 
+  /** The handle that turns an object, in front of it. */
+  function turnKnob(o: SceneObject, room: Room) {
+    const r = (o.rotation * Math.PI) / 180,
+      far = sizeOf(o).d / 2 + px(26),
+      at: Point = [o.x + Math.sin(r) * far, o.z + Math.cos(r) * far]
+    return (
+      <>
+        <path d={`M${o.x} ${o.z}L${at}`} stroke={PICK} strokeWidth={px(1.5)} pointerEvents="none" />
+        <Handle
+          at={at}
+          px={px}
+          name="turn"
+          onDown={(e) =>
+            grab(e, { type: 'object', id: o.id }, (s, _d, p, free) => {
+              const a = (Math.atan2(p[0] - room.x - o.x, p[1] - room.z - o.z) * 180) / Math.PI
+              return plan.editObject(s, o.id, { rotation: free ? a : Math.round(a / 15) * 15 })
+            })
+          }
+        />
+      </>
+    )
+  }
   function grabOpening(e: Down, id: string) {
     grab(e, { type: 'opening', id }, (s, _d, p) => {
       const o = s.openings.find((x) => x.id === id)!,
@@ -693,8 +807,8 @@ function Handle({
     </g>
   )
 }
-function Ghost({ scene, spot, kind }: { scene: Scene; spot: plan.WallSpot; kind: OpeningKind }) {
-  const at = plan.placeOpening(scene, spot, plan.DEFAULT_OPENING[kind])
+function Ghost({ scene, spot, type }: { scene: Scene; spot: plan.WallSpot; type: OpeningType }) {
+  const at = plan.placeOpening(scene, spot, OPENINGS[type])
   if (!at) return null
   const h = plan.hostOf(scene, at),
     inner = h.partition !== null,
@@ -714,7 +828,7 @@ function Ghost({ scene, spot, kind }: { scene: Scene; spot: plan.WallSpot; kind:
           bottom: at.sill,
           top: at.sill + at.height,
           own: true,
-          opening: { id: '', kind, ...at },
+          opening: { id: '', kind: OPENINGS[type].kind, style: OPENINGS[type].style, ...at },
         }}
       />
     </g>

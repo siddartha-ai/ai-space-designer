@@ -11,6 +11,13 @@ class Settings(BaseSettings):
     cookie_secure: bool = False
     session_days: int = 14
     max_body_bytes: int = 5_000_000
+    max_model_bytes: int = 80_000_000
+    # Python with the bpy package (Blender), for photo-real pictures. Empty: this server makes none.
+    render_python: str = ""
+    render_dir: str = ""
+    render_minutes: int = 120
+    # processor threads for one picture. 0: all of them
+    render_threads: int = 0
 
     @property
     def origins(self) -> list[str]:

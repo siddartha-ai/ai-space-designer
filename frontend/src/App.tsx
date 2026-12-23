@@ -11,6 +11,7 @@ const NewProject = lazy(() => import('./pages/NewProject'))
 const ProjectPage = lazy(() => import('./pages/ProjectPage'))
 const Credits = lazy(() => import('./pages/Credits'))
 const RenderPage = import.meta.env.DEV ? lazy(() => import('./pages/RenderPage')) : null
+const StudioPage = import.meta.env.DEV ? lazy(() => import('./pages/StudioPage')) : null
 const Router = STATIC ? MemoryRouter : BrowserRouter
 const Message = ({ title, children }: { title: string; children: ReactNode }) => (
   <main className="grid min-h-screen place-items-center p-6 text-center">
@@ -85,6 +86,7 @@ export default function App() {
             />
             <Route path="/credits" element={<Credits />} />
             {RenderPage && <Route path="/render" element={<RenderPage />} />}
+            {StudioPage && <Route path="/studio" element={<StudioPage />} />}
             <Route
               path="*"
               element={

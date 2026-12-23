@@ -6,6 +6,7 @@ import {
   inside,
   levelHeight,
   offsetOutline,
+  overlap,
   panelsOf,
   rect,
   rectSize,
@@ -22,17 +23,23 @@ import {
   riseOf,
 } from './geometry'
 import {
+  hangs,
   KINDS,
+  offFloor,
+  OPENINGS,
+  sizeOf,
   newId,
   surface,
+  type Kind,
   type Opening,
-  type OpeningKind,
+  type OpeningType,
   type Partition,
   type Point,
   type Room,
   type Scene,
   type SceneObject,
   type Stairs,
+  type Surface,
 } from './scene'
 
 const round = (v: number) => Math.round(v * 1000) / 1000
@@ -42,17 +49,23 @@ export const editRoom = (s: Scene, id: string, part: Partial<Room>): Scene => ({
   rooms: s.rooms.map((r) => (r.id === id ? { ...r, ...part } : r)),
 })
 
-/** Half extents of an object's footprint after rotation. */
-export function halfExtents(o: Pick<SceneObject, 'kind' | 'rotation'>): [number, number] {
-  const k = KINDS[o.kind],
+/** Half extents of the box around an object's footprint after rotation. */
+export function halfExtents(o: Pick<SceneObject, 'kind' | 'rotation' | 'scale'>): [number, number] {
+  const k = sizeOf(o),
     a = (o.rotation * Math.PI) / 180,
     c = Math.abs(Math.cos(a)),
     s = Math.abs(Math.sin(a))
   return [(k.w * c + k.d * s) / 2, (k.w * s + k.d * c) / 2]
 }
+/** The four corners an object takes on the floor, in room coordinates. */
 export function footprint(o: SceneObject): Point[] {
-  const [a, b] = halfExtents(o)
-  return rect(a * 2, b * 2).map(([x, z]) => [x + o.x, z + o.z])
+  const { w, d } = sizeOf(o),
+    a = (o.rotation * Math.PI) / 180,
+    c = Math.cos(a),
+    s = Math.sin(a)
+  // things on a wall are held at their back, others at their middle
+  const front = hangs(o.kind) ? d / 2 : 0
+  return rect(w, d).map(([x, z]) => [o.x + x * c + (z + front) * s, o.z - x * s + (z + front) * c])
 }
 export const fitsIn = (points: Point[], o: SceneObject) => {
   const slack = offsetOutline(points, 0.01),
@@ -62,26 +75,46 @@ export const fitsIn = (points: Point[], o: SceneObject) => {
   )
 }
 
+const clamp = (v: number, a: number, b: number) => (a > b ? (a + b) / 2 : Math.min(b, Math.max(a, v)))
+/** Hangs something on the nearest wall of its room, facing inwards. */
+function hang(room: Room, o: SceneObject): SceneObject {
+  const { w, h } = sizeOf(o)
+  let best = { away: Infinity, x: o.x, z: o.z, rotation: o.rotation }
+  for (const e of edges(room.points)) {
+    if (e.length < w) continue
+    const v: Point = [o.x - e.a[0], o.z - e.a[1]],
+      t = clamp(v[0] * e.dir[0] + v[1] * e.dir[1], w / 2, e.length - w / 2),
+      x = e.a[0] + e.dir[0] * t,
+      z = e.a[1] + e.dir[1] * t,
+      away = Math.hypot(x - o.x, z - o.z)
+    if (away < best.away - 1e-6)
+      best = { away, x: round(x), z: round(z), rotation: turned((Math.atan2(-e.out[0], -e.out[1]) * 180) / Math.PI) }
+  }
+  return { ...o, x: best.x, z: best.z, rotation: best.rotation, y: round(clamp(o.y, h / 2, room.height - h / 2)) }
+}
+/** The angle between 0 and 360, to a tenth of a degree. */
+const turned = (deg: number) => (Math.round((((deg % 360) + 360) % 360) * 10) / 10) % 360
+/** Puts an object at the nearest place where it is whole inside its room. */
+function seat(room: Room, o: SceneObject): SceneObject {
+  if (hangs(o.kind)) return hang(room, o)
+  if (fitsIn(room.points, o)) return o
+  const b = boundsOf(room.points),
+    cx = (b.x0 + b.x1) / 2,
+    cz = (b.z0 + b.z1) / 2,
+    [hw, hd] = halfExtents(o)
+  // slide in from each side first, then towards the middle
+  const slid = { ...o, x: round(clamp(o.x, b.x0 + hw, b.x1 - hw)), z: round(clamp(o.z, b.z0 + hd, b.z1 - hd)) }
+  for (let t = 0; t <= 1; t += 0.05) {
+    const c = { ...slid, x: round(slid.x + (cx - slid.x) * t), z: round(slid.z + (cz - slid.z) * t) }
+    if (fitsIn(room.points, c)) return c
+  }
+  return slid
+}
+
 /** Moves furniture back inside its room, and doors and windows back onto their walls. */
 function settle(s: Scene, roomIds: string[]): Scene {
   const ids = new Set(roomIds)
-  const objects = s.objects.map((o) => {
-    if (!ids.has(o.room_id) || o.kind === 'art') return o
-    const room = roomOf(s, o.room_id)!
-    if (fitsIn(room.points, o)) return o
-    const b = boundsOf(room.points),
-      cx = (b.x0 + b.x1) / 2,
-      cz = (b.z0 + b.z1) / 2
-    // slide in from each side first, then towards the middle
-    const [hw, hd] = halfExtents(o),
-      clamp = (v: number, a: number, c: number) => (a > c ? (a + c) / 2 : Math.min(c, Math.max(a, v)))
-    const slid = { ...o, x: round(clamp(o.x, b.x0 + hw, b.x1 - hw)), z: round(clamp(o.z, b.z0 + hd, b.z1 - hd)) }
-    for (let t = 0; t <= 1; t += 0.1) {
-      const c = { ...slid, x: round(slid.x + (cx - slid.x) * t), z: round(slid.z + (cz - slid.z) * t) }
-      if (fitsIn(room.points, c)) return c
-    }
-    return slid
-  })
+  const objects = s.objects.map((o) => (ids.has(o.room_id) ? seat(roomOf(s, o.room_id)!, o) : o))
   const parts = new Map(s.partitions.map((p) => [p.id, p]))
   const openings = s.openings.flatMap((o) => {
     const room = roomOf(s, o.host),
@@ -300,7 +333,7 @@ export function moveWall(s: Scene, id: string, wall: number, by: number): Scene 
   if (![...shapes.values()].every((p) => validShape(p))) return s
   // pictures hang on the wall, so they go with it
   const objects = s.objects.map((o) => {
-    if (o.kind !== 'art') return o
+    if (!hangs(o.kind)) return o
     const on = links.some(([r, i]) => r === o.room_id && onEdge(roomOf(s, r)!, i, [o.x, o.z]))
     return on ? { ...o, x: round(o.x + v[0]), z: round(o.z + v[1]) } : o
   })
@@ -371,15 +404,23 @@ export function stepWall(s: Scene, id: string, wall: number, by = 1): Scene {
     if (o.wall > wall) return { ...o, wall: o.wall + 2 }
     return o.offset <= half ? o : { ...o, wall: wall + 2, offset: round(o.offset - half) }
   })
-  return settle({ ...editRoom(s, id, { points }), openings }, [id])
+  // both halves and the new piece between them keep the finish of the wall
+  const own_walls = Object.fromEntries(
+    Object.entries(r.own_walls ?? {}).flatMap(([k, v]) =>
+      (+k < wall ? [+k] : +k > wall ? [+k + 2] : [wall, wall + 1, wall + 2]).map((i) => [i, v]),
+    ),
+  )
+  return settle({ ...editRoom(s, id, { points, own_walls }), openings }, [id])
+}
+/** Gives one wall a finish of its own, or takes it away again. */
+export function finishWall(s: Scene, id: string, wall: number, surface: Surface | null): Scene {
+  const own_walls = { ...roomOf(s, id)!.own_walls }
+  if (surface) own_walls[wall] = surface
+  else delete own_walls[wall]
+  return editRoom(s, id, { own_walls })
 }
 
 /* ---------- doors, windows, walls inside rooms, stairs ---------- */
-export const DEFAULT_OPENING = {
-  door: { width: 0.9, height: 2.1, sill: 0 },
-  window: { width: 1.4, height: 1.3, sill: 0.9 },
-  opening: { width: 1.4, height: 2.2, sill: 0 },
-} as const
 export interface WallSpot {
   host: string
   wall: number
@@ -435,7 +476,7 @@ export function placeOpening(
   id?: string,
 ): Pick<Opening, 'host' | 'wall' | 'offset' | 'width' | 'height' | 'sill'> | null {
   const runs = freeRuns(s, spot.host, spot.wall, spot.length, id),
-    height = Math.min(o.height, spot.height),
+    height = Math.min(o.height, spot.height - (o.height > spot.height ? o.sill : 0)),
     sill = Math.min(o.sill, spot.height - height)
   for (const width of [o.width, Math.min(o.width, Math.max(0.6, ...runs.map(([a, b]) => b - a)))]) {
     const at = runs
@@ -456,14 +497,15 @@ export function placeOpening(
 }
 export function addOpening(
   s: Scene,
-  kind: OpeningKind,
+  type: OpeningType,
   spot: Omit<WallSpot, 'distance'>,
-  size: Pick<Opening, 'width' | 'height' | 'sill'> = DEFAULT_OPENING[kind],
+  size: Pick<Opening, 'width' | 'height' | 'sill'> = OPENINGS[type],
 ): [Scene, string | null] {
   const at = placeOpening(s, spot, size)
   if (!at) return [s, null]
-  const id = newId('w')
-  return [{ ...s, openings: [...s.openings, { id, kind, ...at }] }, id]
+  const id = newId('w'),
+    { kind, style } = OPENINGS[type]
+  return [{ ...s, openings: [...s.openings, { id, kind, style, ...at }] }, id]
 }
 export function hostOf(
   s: Scene,
@@ -564,8 +606,194 @@ export function removeItem(s: Scene, id: string): Scene {
     partitions: s.partitions.filter((p) => p.id !== id),
     openings: s.openings.filter((o) => o.id !== id && o.host !== id),
     stairs: s.stairs.filter((x) => x.id !== id),
-    objects: s.objects.filter((o) => o.id !== id),
+    objects: s.objects.filter((o) => o.id !== id || o.locked),
   }
+}
+
+/* ---------- furniture ---------- */
+const objectOf = (s: Scene, id: string) => s.objects.find((o) => o.id === id)
+const put = (s: Scene, o: SceneObject): Scene => ({ ...s, objects: s.objects.map((x) => (x.id === o.id ? o : x)) })
+/** Changes turn, size, height, colour or lock. Position goes through moveObject. */
+export function editObject(s: Scene, id: string, part: Partial<SceneObject>): Scene {
+  const o = objectOf(s, id)
+  if (!o || (o.locked && part.locked !== false)) return s
+  const next = { ...o, ...part }
+  next.rotation = turned(next.rotation)
+  if (next.scale) next.scale = next.scale.map((v) => round(clamp(v, 0.25, 4))) as [number, number, number]
+  next.y = round(clamp(next.y, 0, 19))
+  return put(s, seat(roomOf(s, o.room_id)!, next))
+}
+/** Sets one measure of an object in metres. */
+export function resizeObject(s: Scene, id: string, side: 'w' | 'h' | 'd', metres: number): Scene {
+  const o = objectOf(s, id)
+  if (!o) return s
+  const scale: [number, number, number] = [...(o.scale ?? [1, 1, 1])]
+  scale[{ w: 0, h: 1, d: 2 }[side]] = metres / KINDS[o.kind][side]
+  return editObject(s, id, { scale })
+}
+/**
+ * Moves an object to a point on the plan. It joins the room it is dropped in, stays inside, and sits flush against
+ * a wall that it comes near. `free` leaves out the grid and the walls.
+ */
+export function moveObject(s: Scene, id: string, x: number, z: number, free = false): Scene {
+  const o = objectOf(s, id)
+  if (!o || o.locked) return s
+  const home = roomOf(s, o.room_id)!,
+    room = s.rooms.find((r) => r.level === home.level && inside([x, z], worldPoints(r))) ?? home
+  const step = (v: number) => (free ? round(v) : Math.round(v * 20) / 20)
+  const next = { ...o, room_id: room.id, x: step(x - room.x), z: step(z - room.z) }
+  if (!hangs(o.kind) && !free) {
+    const [hw, hd] = halfExtents(next),
+      [px, pz] = [x - room.x, z - room.z]
+    for (const e of edges(room.points)) {
+      const flat = Math.abs(e.out[0]) > 0.999 ? 0 : Math.abs(e.out[1]) > 0.999 ? 1 : null
+      if (flat === null) continue
+      const half = flat ? hd : hw,
+        gap = (e.a[0] - px) * e.out[0] + (e.a[1] - pz) * e.out[1] - half,
+        t = (px - e.a[0]) * e.dir[0] + (pz - e.a[1]) * e.dir[1]
+      if (Math.abs(gap) < 0.12 && t > 0 && t < e.length) next[flat ? 'z' : 'x'] = round(e.a[flat] - e.out[flat] * half)
+    }
+  }
+  return put(s, seat(room, next))
+}
+/** From the middle of each side of an object straight to the next wall, as pairs of points in room coordinates. */
+export function clearances(room: Room, o: SceneObject): [Point, Point][] {
+  const b = boundsOf(footprint(o)),
+    cx = (b.x0 + b.x1) / 2,
+    cz = (b.z0 + b.z1) / 2
+  const sides: [Point, Point][] = [
+    [
+      [b.x0, cz],
+      [-1, 0],
+    ],
+    [
+      [b.x1, cz],
+      [1, 0],
+    ],
+    [
+      [cx, b.z0],
+      [0, -1],
+    ],
+    [
+      [cx, b.z1],
+      [0, 1],
+    ],
+  ]
+  return sides.flatMap(([p, dir]): [Point, Point][] => {
+    let best = Infinity
+    for (const e of edges(room.points)) {
+      const facing = dir[0] * e.out[0] + dir[1] * e.out[1]
+      if (facing < 1e-6) continue
+      const t = ((e.a[0] - p[0]) * e.out[0] + (e.a[1] - p[1]) * e.out[1]) / facing,
+        along = (p[0] + dir[0] * t - e.a[0]) * e.dir[0] + (p[1] + dir[1] * t - e.a[1]) * e.dir[1]
+      if (t > 0.02 && t < best && along >= 0 && along <= e.length) best = t
+    }
+    return best < Infinity ? [[p, [p[0] + dir[0] * best, p[1] + dir[1] * best]]] : []
+  })
+}
+/** The floor in front of each door and passage, in room coordinates. */
+export function doorways(s: Scene, room: Room): Point[][] {
+  return edges(room.points).flatMap((e, i) =>
+    holesIn(s, room, i)
+      .filter((h) => h.opening.kind !== 'window')
+      .map((h) => {
+        const at = (d: number, n: number): Point => [
+          e.a[0] + e.dir[0] * d - e.out[0] * n,
+          e.a[1] + e.dir[1] * d - e.out[1] * n,
+        ]
+        return [at(h.from, 0), at(h.to, 0), at(h.to, 0.85), at(h.from, 0.85)]
+      }),
+  )
+}
+/** The best empty place for something in a room: against a wall when it belongs there, otherwise near the middle. */
+function freeSpot(s: Scene, room: Room, o: SceneObject): SceneObject {
+  const around = s.objects
+      .filter((x) => x.room_id === room.id && (!offFloor(x.kind) || (hangs(x.kind) && x.y < 1)))
+      .map(footprint),
+    keep = [...around, ...doorways(s, room)]
+  const free = (c: SceneObject) =>
+    fitsIn(room.points, c) && (offFloor(o.kind) || !keep.some((k) => overlap(k, footprint(c))))
+  const b = boundsOf(room.points),
+    mid: Point = [(b.x0 + b.x1) / 2, (b.z0 + b.z1) / 2],
+    { w, d } = sizeOf(o),
+    tries: SceneObject[] = []
+  if (KINDS[o.kind].place === 'wall')
+    for (const e of edges(room.points).sort((p, q) => q.length - p.length)) {
+      const rotation = turned((Math.atan2(-e.out[0], -e.out[1]) * 180) / Math.PI),
+        half = (e.length - w) / 2
+      for (let k = 0; k <= half; k += 0.2)
+        for (const t of [e.length / 2 - k, e.length / 2 + k])
+          tries.push({
+            ...o,
+            rotation,
+            x: round(e.a[0] + e.dir[0] * t - e.out[0] * (d / 2 + 0.005)),
+            z: round(e.a[1] + e.dir[1] * t - e.out[1] * (d / 2 + 0.005)),
+          })
+    }
+  const middle: SceneObject[] = []
+  for (let x = b.x0 + 0.2; x < b.x1; x += 0.25)
+    for (let z = b.z0 + 0.2; z < b.z1; z += 0.25) middle.push({ ...o, x: round(x), z: round(z) })
+  middle.sort((p, q) => dist([p.x, p.z], mid) - dist([q.x, q.z], mid))
+  return tries.find(free) ?? middle.find(free) ?? seat(room, { ...o, x: round(mid[0]), z: round(mid[1]) })
+}
+/** Adds furniture to a room. Without `at`, a point on the plan, it finds a good empty place itself. */
+export function addObject(s: Scene, kind: Kind, roomId: string, at?: Point): [Scene, string] {
+  const id = newId('o'),
+    room = roomOf(s, roomId)!
+  const o: SceneObject = {
+    id,
+    kind,
+    room_id: roomId,
+    x: 0,
+    y: hangs(kind) ? 1.6 : 0,
+    z: 0,
+    rotation: 0,
+    color: null,
+  }
+  if (at) return [moveObject({ ...s, objects: [...s.objects, o] }, id, ...at), id]
+  if (hangs(kind)) {
+    // the longest wall without another picture, door or window in the middle
+    const busy = s.objects.filter((x) => hangs(x.kind) && x.room_id === roomId)
+    const walls = edges(room.points)
+      .map((e, i) => ({ e, i, x: (e.a[0] + e.b[0]) / 2, z: (e.a[1] + e.b[1]) / 2 }))
+      .sort((p, q) => q.e.length - p.e.length)
+    const w =
+      walls.find(
+        ({ e, i, x, z }) =>
+          !busy.some((q) => dist([q.x, q.z], [x, z]) < 1.1) &&
+          !holesIn(s, room, i).some((h) => h.from < e.length / 2 + 0.5 && h.to > e.length / 2 - 0.5),
+      ) ?? walls[0]
+    return [{ ...s, objects: [...s.objects, hang(room, { ...o, x: w.x, z: w.z })] }, id]
+  }
+  return [{ ...s, objects: [...s.objects, freeSpot(s, room, o)] }, id]
+}
+export function duplicateObject(s: Scene, id: string): [Scene, string] {
+  const o = objectOf(s, id)!,
+    room = roomOf(s, o.room_id)!,
+    copy = { ...o, id: newId('o'), locked: false },
+    { w, d } = sizeOf(o),
+    a = (o.rotation * Math.PI) / 180
+  // beside it first: right, left, in front, behind
+  const next = [
+    [w + 0.05, 0],
+    [-w - 0.05, 0],
+    [0, d + 0.05],
+    [0, -d - 0.05],
+  ]
+    .map(([x, z]) => ({
+      ...copy,
+      x: round(o.x + x * Math.cos(a) + z * Math.sin(a)),
+      z: round(o.z - x * Math.sin(a) + z * Math.cos(a)),
+    }))
+    .find(
+      (c) =>
+        (hangs(o.kind) ? inside([c.x, c.z], offsetOutline(room.points, 0.02)) : fitsIn(room.points, c)) &&
+        !s.objects.some((q) => q.room_id === room.id && q.kind === o.kind && overlap(footprint(q), footprint(c))),
+    )
+  return [
+    { ...s, objects: [...s.objects, next ? seat(room, next) : seat(room, { ...copy, x: o.x + 0.2, z: o.z + 0.2 })] },
+    copy.id,
+  ]
 }
 
 /* ---------- floors ---------- */

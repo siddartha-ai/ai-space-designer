@@ -1,5 +1,7 @@
 // Mirrors backend/app/schemas/scene.py. Lengths are metres, angles degrees.
 // Objects are placed relative to the centre of their room.
+import PRODUCTS from './products.json'
+
 export type Units = 'm' | 'ft' | 'in'
 export interface Surface {
   material: MaterialKey
@@ -20,7 +22,21 @@ export interface Room {
   floor: Surface
   walls: Surface
   ceiling: Surface
+  /** Walls with a finish of their own, by wall number */
+  own_walls?: Record<string, Surface>
+  trim?: Trim
 }
+/** Joinery and light around the edges of a room. Sizes are metres. */
+export interface Trim {
+  skirting: { height: number; color: string }
+  /** A beam along the top of the walls */
+  beam?: { height: number; depth: number; color: string } | null
+  /** A lowered edge with a hidden strip of light that shines on the ceiling */
+  cove?: boolean
+  downlights?: boolean
+}
+export const PLAIN_TRIM: Trim = { skirting: { height: 0.09, color: '#fbf6f2' } }
+export const wallSurface = (r: Room, wall: number): Surface => r.own_walls?.[wall] ?? r.walls
 export interface Partition {
   id: string
   room_id: string
@@ -28,6 +44,8 @@ export interface Partition {
   b: Point
 }
 export type OpeningKind = 'door' | 'window' | 'opening'
+/** glass: a glass door. full: a window from floor to ceiling. */
+export type OpeningStyle = 'standard' | 'double' | 'sliding' | 'glass' | 'full'
 /** A hole in a wall. `offset` is measured from the start of the wall to the middle of the hole. */
 export interface Opening {
   id: string
@@ -38,6 +56,11 @@ export interface Opening {
   width: number
   height: number
   sill: number
+  style?: OpeningStyle
+  /** Colour of the frame, white when left out */
+  frame?: string | null
+  /** Height of a bar across a window, from its foot */
+  bar?: number | null
 }
 export interface Stairs {
   id: string
@@ -57,6 +80,10 @@ export interface SceneObject {
   z: number
   rotation: number
   color: string | null
+  /** Times its usual width, height and depth */
+  scale?: [number, number, number]
+  /** Locked things cannot be moved, changed or removed by accident */
+  locked?: boolean
 }
 export interface Scene {
   version: 2
@@ -102,6 +129,7 @@ export const MATERIALS = {
   stone: M('Split stone', '#b5a48e'),
   subway: M('Subway tile', '#f3f1ec'),
   panel: M('Wood panelling', '#8a5a37'),
+  oakpanel: M('Oak wall panels', '#a87a4c'),
   stripe: M('Striped wallpaper', '#c98a7d'),
   fabric: M('Fabric wall covering', '#c9bba8'),
   metal: M('Brushed metal', '#b9b7b4'),
@@ -129,6 +157,7 @@ export const WALLS: MaterialKey[] = [
   'stripe',
   'fabric',
   'panel',
+  'oakpanel',
   'wood',
   'brick',
   'stone',
@@ -148,36 +177,201 @@ export const surface = (material: MaterialKey, color?: string): Surface => ({
   tile_cm: MATERIALS[material].tile,
 })
 
-const WOOD = '#8a5a37'
-// w and d are the footprint in metres
-export const KINDS = {
-  sofa: { name: 'Sofa', w: 2.2, d: 0.95, color: '#b9a48e' },
-  velvetsofa: { name: 'Curved velvet sofa', w: 2.25, d: 1.05, color: '#7d2b36' },
-  leathersofa: { name: 'Leather sofa', w: 2.75, d: 0.95, color: '#6b4128' },
-  armchair: { name: 'Armchair', w: 0.95, d: 0.95, color: '#c98a7d' },
-  loungechair: { name: 'Lounge chair', w: 0.85, d: 0.6, color: '#c4693f' },
-  pouf: { name: 'Floor cushion', w: 0.62, d: 0.62, color: '#9e3b3f' },
-  coffeetable: { name: 'Coffee table', w: 1.1, d: 0.6, color: '#c9a27e' },
-  sidetable: { name: 'Side table', w: 0.46, d: 0.46, color: WOOD },
-  cafeset: { name: 'Cafe table with 2 chairs', w: 1.75, d: 0.75, color: '#9e3b3f' },
-  dining: { name: 'Dining table with 4 chairs', w: 1.6, d: 1.9, color: '#a9764a' },
-  chair: { name: 'Chair', w: 0.5, d: 0.6, color: '#9e3b3f' },
-  stool: { name: 'Bar stool', w: 0.42, d: 0.42, color: WOOD },
-  counter: { name: 'Counter', w: 3, d: 0.75, color: '#8c2f3b' },
-  bed: { name: 'Double bed', w: 1.8, d: 2.15, color: '#a85c55' },
-  nightstand: { name: 'Bedside table', w: 0.48, d: 0.44, color: '#c9a27e' },
-  wardrobe: { name: 'Wardrobe', w: 1.6, d: 0.6, color: '#c9a27e' },
-  desk: { name: 'Desk with chair', w: 1.2, d: 1.1, color: WOOD },
-  tv: { name: 'TV unit', w: 1.7, d: 0.42, color: WOOD },
-  shelf: { name: 'Shelf', w: 1.1, d: 0.34, color: WOOD },
-  plant: { name: 'Plant', w: 0.75, d: 0.75, color: '#c97b5c' },
-  basket: { name: 'Basket', w: 0.46, d: 0.42, color: '#c9a27e' },
-  rug: { name: 'Rug', w: 2.4, d: 1.7, color: '#d3b7a6' },
-  lamp: { name: 'Floor lamp', w: 0.46, d: 0.46, color: '#2b2627' },
-  pendant: { name: 'Hanging lamp', w: 0.5, d: 0.5, color: '#c99a45' },
-  art: { name: 'Wall picture', w: 0.95, d: 0.05, color: '#9e3b3f' },
-} as const
-export type Kind = keyof typeof KINDS
+/**
+ * Where something goes. wall: on the floor with its back to a wall. ceiling: hangs from the ceiling.
+ * hang: on a wall. flat: on the floor, under other things.
+ */
+export type Place = 'floor' | 'wall' | 'ceiling' | 'hang' | 'flat'
+interface KindInfo {
+  name: string
+  group: string
+  /** Other words people search for */
+  words: string
+  place: Place
+  /** Width, height and depth in metres */
+  w: number
+  h: number
+  d: number
+  /** Its usual colour */
+  color: string
+  /** Has a part that can take another colour */
+  tint?: number
+}
+// Pieces put together from several models or built in code. Everything else is a product with a model of its own.
+const SETS = {
+  georug: {
+    name: 'Geometric rug',
+    group: 'Decoration',
+    words: 'carpet mat large beige triangle pattern',
+    place: 'flat',
+    w: 3,
+    h: 0.018,
+    d: 2.2,
+    color: '#cbbfab',
+  },
+  plainrug: {
+    name: 'Plain rug',
+    group: 'Decoration',
+    words: 'carpet mat small bedside',
+    place: 'flat',
+    w: 1.2,
+    h: 0.018,
+    d: 0.7,
+    color: '#b9c4d4',
+    tint: 1,
+  },
+  shelfset: {
+    name: 'Floating shelf with things',
+    group: 'Storage',
+    words: 'wall board white cactus books picture',
+    place: 'hang',
+    w: 1.1,
+    h: 0.4,
+    d: 0.24,
+    color: '#f1eee9',
+  },
+  bedsideset: {
+    name: 'Floating cabinet with flowers',
+    group: 'Beds',
+    words: 'nightstand oak drawers wall books vase',
+    place: 'hang',
+    w: 0.62,
+    h: 0.75,
+    d: 0.4,
+    color: '#c9a377',
+  },
+  cafeset: {
+    name: 'Cafe table with 2 chairs',
+    group: 'Tables',
+    words: 'bistro restaurant marble',
+    place: 'floor',
+    w: 1.75,
+    h: 0.85,
+    d: 0.72,
+    color: '#e9e6e1',
+    tint: 1,
+  },
+  dining: {
+    name: 'Dining table with 4 chairs',
+    group: 'Tables',
+    words: 'eat restaurant',
+    place: 'floor',
+    w: 1.65,
+    h: 0.92,
+    d: 2,
+    color: '#a39687',
+    tint: 1,
+  },
+  desk: {
+    name: 'Desk with chair and laptop',
+    group: 'Tables',
+    words: 'work office computer',
+    place: 'wall',
+    w: 1.2,
+    h: 0.96,
+    d: 1.2,
+    color: '#a7a3a4',
+    tint: 1,
+  },
+  counter: {
+    name: 'Counter',
+    group: 'Storage',
+    words: 'cafe bar reception coffee machine',
+    place: 'wall',
+    w: 3,
+    h: 1.02,
+    d: 0.75,
+    color: '#8a5a37',
+    tint: 1,
+  },
+  tv: {
+    name: 'TV on a bench',
+    group: 'Storage',
+    words: 'television media',
+    place: 'wall',
+    w: 1.8,
+    h: 1.25,
+    d: 0.47,
+    color: '#7d6a58',
+  },
+  shelf: {
+    name: 'Bookcase with books',
+    group: 'Storage',
+    words: 'shelf',
+    place: 'wall',
+    w: 0.87,
+    h: 1.93,
+    d: 0.46,
+    color: '#a57c4f',
+  },
+  plant: {
+    name: 'Large plant',
+    group: 'Decoration',
+    words: 'green pot',
+    place: 'floor',
+    w: 0.75,
+    h: 1.1,
+    d: 0.75,
+    color: '#5f7a45',
+  },
+  basket: {
+    name: 'Basket',
+    group: 'Decoration',
+    words: 'storage',
+    place: 'floor',
+    w: 0.46,
+    h: 0.4,
+    d: 0.42,
+    color: '#c9a27e',
+  },
+  art: {
+    name: 'Framed print',
+    group: 'Decoration',
+    words: 'art painting frame poster picture',
+    place: 'hang',
+    w: 0.95,
+    h: 1.16,
+    d: 0.05,
+    color: '#9e3b3f',
+    tint: 1,
+  },
+} as const satisfies Record<string, KindInfo>
+export type Kind = keyof typeof PRODUCTS | keyof typeof SETS
+export const KINDS = { ...PRODUCTS, ...SETS } as Record<Kind, KindInfo>
+export const KIND_KEYS = Object.keys(KINDS) as Kind[]
+export const GROUPS = ['Seating', 'Tables', 'Beds', 'Storage', 'Lighting', 'Decoration']
+export const hangs = (k: Kind) => KINDS[k].place === 'hang'
+/** Things that do not take up floor */
+export const offFloor = (k: Kind) => ['hang', 'ceiling', 'flat'].includes(KINDS[k].place)
+/** Width, height and depth of an object as it is placed. */
+export function sizeOf(o: Pick<SceneObject, 'kind' | 'scale'>): { w: number; h: number; d: number } {
+  const k = KINDS[o.kind],
+    [x, y, z] = o.scale ?? [1, 1, 1]
+  return { w: k.w * x, h: k.h * y, d: k.d * z }
+}
+
+/** The type of data that is dragged from the furniture list into a view */
+export const FURNITURE = 'text/x-furniture'
+
+/** Ready-made doors, windows and openings. */
+export const OPENINGS = {
+  door: { name: 'Door', kind: 'door', style: 'standard', width: 0.9, height: 2.1, sill: 0 },
+  double: { name: 'Double door', kind: 'door', style: 'double', width: 1.6, height: 2.1, sill: 0 },
+  sliding: { name: 'Sliding glass door', kind: 'door', style: 'sliding', width: 2.4, height: 2.2, sill: 0 },
+  glass: { name: 'Glass door', kind: 'door', style: 'glass', width: 0.95, height: 2.2, sill: 0 },
+  window: { name: 'Window', kind: 'window', style: 'standard', width: 1.4, height: 1.3, sill: 0.9 },
+  slidingwindow: { name: 'Sliding window', kind: 'window', style: 'sliding', width: 1.8, height: 1.3, sill: 0.9 },
+  full: { name: 'Floor to ceiling window', kind: 'window', style: 'full', width: 2.4, height: 20, sill: 0.03 },
+  opening: { name: 'Open passage', kind: 'opening', style: 'standard', width: 1.4, height: 2.2, sill: 0 },
+} as const satisfies Record<
+  string,
+  { name: string } & Pick<Opening, 'kind' | 'width' | 'height' | 'sill'> & { style: OpeningStyle }
+>
+export type OpeningType = keyof typeof OPENINGS
+export const typeOf = (o: Pick<Opening, 'kind' | 'style'>): OpeningType =>
+  (Object.keys(OPENINGS) as OpeningType[]).find(
+    (k) => OPENINGS[k].kind === o.kind && OPENINGS[k].style === (o.style ?? 'standard'),
+  ) ?? o.kind
 
 export const CATEGORIES = {
   room: 'Room',

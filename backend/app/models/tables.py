@@ -1,7 +1,7 @@
 import uuid
 from datetime import datetime
 
-from sqlalchemy import DateTime, ForeignKey, Index, String, func, text
+from sqlalchemy import DateTime, ForeignKey, Index, LargeBinary, String, func, text
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
 
@@ -71,3 +71,27 @@ class Design(Base):
     scene: Mapped[dict] = mapped_column(JSONB)
     created_at: Mapped[datetime] = created()
     project: Mapped[Project] = relationship(back_populates="designs")
+
+
+class Render(Base):
+    """A rendered picture of a project, or one that is on its way."""
+
+    __tablename__ = "renders"
+    id: Mapped[uuid.UUID] = pk()
+    project_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("projects.id", ondelete="CASCADE"), index=True
+    )
+    name: Mapped[str] = mapped_column(String(120))
+    engine: Mapped[str] = mapped_column(String(20))
+    quality: Mapped[str] = mapped_column(String(20))
+    width: Mapped[int]
+    height: Mapped[int]
+    setup: Mapped[dict] = mapped_column(JSONB)  # the camera and the light
+    status: Mapped[str] = mapped_column(String(20), default="waiting", index=True)
+    progress: Mapped[float] = mapped_column(default=0)
+    message: Mapped[str | None] = mapped_column(String(200))
+    seconds: Mapped[float | None]
+    picture: Mapped[bytes | None] = mapped_column(LargeBinary, deferred=True)
+    picture_type: Mapped[str | None] = mapped_column(String(20))
+    created_at: Mapped[datetime] = created()
+    touched_at: Mapped[datetime] = created()
