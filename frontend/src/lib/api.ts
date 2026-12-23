@@ -18,8 +18,51 @@ export interface Project {
   name: string
   category: Category
   scene: Scene
+  /** Goes up with every saved scene */
+  revision: number
+  /** What this person may do with it */
+  role: Role
+  /** Name of the person it belongs to */
+  owner: string
   created_at: string
   updated_at: string
+}
+export type Role = 'owner' | MemberRole
+export type MemberRole = 'edit' | 'view'
+/** Who may open a project */
+export interface Sharing {
+  /** The secret part of the read-only link, null when there is none */
+  link: string | null
+  members: { id: string; name: string; email: string; role: MemberRole }[]
+  invites: { id: string; token: string; role: MemberRole; expires_at: string }[]
+}
+/** What anyone sees who has the read-only link */
+export interface SharedProject {
+  name: string
+  category: Category
+  owner: string
+  scene: Scene
+}
+/** What is new in an open project */
+export interface News {
+  revision: number
+  name: string
+  category: Category
+  role: Role
+  /** Names of the other people who have it open */
+  others: string[]
+  project: Project | null
+}
+/** How a project looked at some moment, kept by itself */
+export interface Version {
+  id: string
+  created_at: string
+}
+/** One request to the assistant and what it changed */
+export interface Talk {
+  message: string
+  reply: string
+  changes: string[]
 }
 export interface Design {
   id: string
@@ -77,6 +120,10 @@ export interface Reference {
   /** What the AI saw in it, once it was asked */
   reading: Reading | null
   created_at: string
+}
+export interface BudgetPage {
+  budget: Budget
+  revision: number
 }
 export type Sort = 'recent' | 'newest' | 'oldest' | 'name'
 
@@ -156,7 +203,7 @@ function upload<T>(path: string, file: Blob, onPart: (part: number) => void, sig
   })
 }
 
-const query = (o: Record<string, string | number | undefined>) =>
+const query = (o: Record<string, string | number | boolean | undefined>) =>
   '?' +
   new URLSearchParams(
     Object.entries(o)
@@ -169,17 +216,47 @@ const server = {
   register: (b: { name: string; email: string; password: string }) => call<User>('POST', '/auth/register', b),
   login: (b: { email: string; password: string }) => call<User>('POST', '/auth/login', b),
   logout: () => call<void>('POST', '/auth/logout'),
+  /** Sends a link to choose a new password. The answer never tells whether there is an account. */
+  forgot: (email: string) => call<{ mail: boolean }>('POST', '/auth/forgot', { email }),
+  reset: (token: string, password: string) => call<User>('POST', '/auth/reset', { token, password }),
+  changeName: (name: string) => call<User>('PATCH', '/auth/me', { name }),
+  changePassword: (current: string, password: string) => call<void>('POST', '/auth/password', { current, password }),
+  closeAccount: (password: string) => call<void>('POST', '/auth/close', { password }),
   projects: (
-    p: { q?: string; category?: Category; sort?: Sort; limit?: number; offset?: number },
+    p: { q?: string; category?: Category; sort?: Sort; shared?: boolean; limit?: number; offset?: number },
     signal?: AbortSignal,
   ) => call<Page<Project>>('GET', '/projects' + query(p), undefined, signal),
   project: (id: string, signal?: AbortSignal) =>
     call<Project>('GET', `/projects/${encodeURIComponent(id)}`, undefined, signal),
   createProject: (b: { name: string; category: Category; scene: Scene }) => call<Project>('POST', '/projects', b),
-  updateProject: (id: string, b: { name?: string; category?: Category; scene?: Scene }) =>
-    call<Project>('PATCH', `/projects/${id}`, b),
-  budget: (id: string) => call<Budget>('GET', `/projects/${id}/budget`),
-  saveBudget: (id: string, b: Budget) => call<Budget>('PUT', `/projects/${id}/budget`, b),
+  /** A scene needs the revision it was made from. When that is not the newest any more, the answer is 409. */
+  updateProject: (
+    id: string,
+    b: { name?: string; category?: Category; scene?: Scene; revision?: number; replace?: boolean },
+  ) => call<Project>('PATCH', `/projects/${id}`, b),
+  copyProject: (id: string) => call<Project>('POST', `/projects/${id}/copy`),
+  budget: (id: string) => call<BudgetPage>('GET', `/projects/${id}/budget`),
+  saveBudget: (id: string, b: BudgetPage) => call<BudgetPage>('PUT', `/projects/${id}/budget`, b),
+  sync: (id: string, revision: number) => call<News>('GET', `/projects/${id}/sync` + query({ revision })),
+  versions: (id: string) => call<Version[]>('GET', `/projects/${id}/versions`),
+  version: (id: string, version: string) =>
+    call<Version & { scene: Scene }>('GET', `/projects/${id}/versions/${encodeURIComponent(version)}`),
+  talks: (id: string) => call<Talk[]>('GET', `/projects/${id}/talks`),
+  keepTalk: (id: string, b: Talk) => call<Talk>('POST', `/projects/${id}/talks`, b),
+  sharing: (id: string) => call<Sharing>('GET', `/projects/${id}/sharing`),
+  setLink: (id: string, on: boolean) => call<Sharing>(on ? 'PUT' : 'DELETE', `/projects/${id}/sharing/link`),
+  invite: (id: string, role: MemberRole) => call<Sharing>('POST', `/projects/${id}/invites`, { role }),
+  removeInvite: (id: string, invite: string) => call<Sharing>('DELETE', `/projects/${id}/invites/${invite}`),
+  setRole: (id: string, user: string, role: MemberRole) =>
+    call<Sharing>('PATCH', `/projects/${id}/members/${user}`, { role }),
+  /** The owner removes somebody, or somebody leaves */
+  removeMember: (id: string, user: string) => call<void>('DELETE', `/projects/${id}/members/${user}`),
+  seeInvite: (token: string) =>
+    call<{ project: string; owner: string; role: MemberRole }>('GET', `/invites/${encodeURIComponent(token)}`),
+  acceptInvite: (token: string) => call<Project>('POST', `/invites/${encodeURIComponent(token)}`),
+  shared: (link: string, signal?: AbortSignal) =>
+    call<SharedProject>('GET', `/shared/${encodeURIComponent(link)}`, undefined, signal),
+  copyShared: (link: string) => call<Project>('POST', `/shared/${encodeURIComponent(link)}/copy`),
   deleteProject: (id: string) => call<void>('DELETE', `/projects/${id}`),
   restoreProject: (id: string) => call<Project>('POST', `/projects/${id}/restore`),
   designs: (p: { q?: string; limit?: number; offset?: number }, signal?: AbortSignal) =>

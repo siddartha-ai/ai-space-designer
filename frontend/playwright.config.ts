@@ -28,7 +28,15 @@ export default defineConfig({
       command: `${python} -m alembic upgrade head && ${python} -m uvicorn app.main:app --port 8001`,
       cwd: '../backend',
       url: 'http://127.0.0.1:8001/api/health',
-      env: { DATABASE_URL, RENDER_PYTHON, ALLOWED_ORIGINS: site },
+      env: {
+        DATABASE_URL,
+        RENDER_PYTHON,
+        ALLOWED_ORIGINS: site,
+        // phase9.spec.ts catches the email itself
+        SMTP_HOST: '127.0.0.1',
+        SMTP_PORT: '1025',
+        MAIL_FROM: 'hello@example.com',
+      },
     },
     {
       command: 'npx vite build && npx vite preview --port 5174 --strictPort',

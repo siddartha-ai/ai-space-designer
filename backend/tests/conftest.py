@@ -13,7 +13,7 @@ from fastapi.testclient import TestClient  # noqa: E402
 from sqlalchemy import text  # noqa: E402
 
 from app.core.db import engine  # noqa: E402
-from app.core.security import login_limiter  # noqa: E402
+from app.core.security import login_limiter, reset_limiter  # noqa: E402
 from app.main import app  # noqa: E402
 
 
@@ -28,17 +28,18 @@ def schema():
 @pytest.fixture(autouse=True)
 def clean():
     login_limiter.clear()
+    reset_limiter.clear()
     with engine.begin() as c:
         c.execute(text("TRUNCATE users CASCADE"))
 
 
 @pytest.fixture
 def make_user():
-    def make(email="ana@example.com"):
+    def make(email="ana@example.com", name="Ana"):
         client = TestClient(app)
         r = client.post(
             "/api/auth/register",
-            json={"name": "Ana", "email": email, "password": "correct horse"},
+            json={"name": name, "email": email, "password": "correct horse"},
         )
         assert r.status_code == 201, r.text
         return client

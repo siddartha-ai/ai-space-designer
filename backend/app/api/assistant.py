@@ -2,8 +2,8 @@ import uuid
 
 from fastapi import APIRouter, HTTPException
 
+from app.api.access import reach
 from app.api.deps import CurrentUser, Db
-from app.api.projects import own_project
 from app.core.security import assistant_limiter
 from app.models.tables import User
 from app.schemas.assistant import Answer, Ask, AssistantOut
@@ -32,7 +32,7 @@ def status(user: CurrentUser) -> AssistantOut:
 @router.post("/projects/{project_id}/assistant", response_model_exclude_none=True)
 def ask(project_id: uuid.UUID, body: Ask, user: CurrentUser, db: Db) -> Answer:
     """Turns a request into checked commands. It changes nothing: the editor carries them out."""
-    own_project(db, user, project_id)
+    reach(db, user, project_id, "edit")
     allow(user)
     db.close()  # an answer can take a while, and needs no database
     try:

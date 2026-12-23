@@ -1,10 +1,17 @@
 // Stands in for the server in the website-only preview. Work stays in this browser and nowhere else.
 import { PLAIN_BUDGET, type Budget } from '../engine/budget'
-import type { api as Api, Design, Project, Reference, Render, User } from './api'
+import type { Scene } from '../engine/scene'
+import type { api as Api, Design, Project, Reference, Render, Talk, User, Version } from './api'
 
 const KEY = 'space-designer-preview'
 interface Store {
-  projects: (Project & { deleted?: boolean; budget?: Budget })[]
+  projects: (Omit<Project, 'revision' | 'role' | 'owner'> & {
+    revision?: number
+    deleted?: boolean
+    budget?: Budget
+    versions?: (Version & { scene: Scene })[]
+    talks?: Talk[]
+  })[]
   designs: Design[]
 }
 let store: Store = { projects: [], designs: [] }
@@ -17,7 +24,10 @@ const keep = () => {
   try {
     localStorage.setItem(KEY, JSON.stringify(store))
   } catch {
-    // full or not allowed: the work lasts until the page is closed
+    // Full: older versions make room. Not allowed: the work lasts until the page is closed.
+    if (!store.projects.some((p) => p.versions?.length)) return
+    for (const p of store.projects) p.versions = []
+    keep()
   }
 }
 const now = () => new Date().toISOString(),
@@ -28,19 +38,40 @@ const examples = new Map<string, { reference: Reference; url: string }>()
 const user: User = { id: 'preview', name: 'Preview', email: '', created_at: now() }
 const has = (name: string, q?: string) => name.toLowerCase().includes((q ?? '').toLowerCase())
 
+const EVERY = 10 * 60_000
+
 export function demoApi(fail: (status: number, message: string) => Error): typeof Api {
   const project = (id: string) => {
     const p = store.projects.find((x) => x.id === id && !x.deleted)
     if (!p) throw fail(404, 'This project does not exist.')
     return p
   }
+  const out = ({
+    id,
+    name,
+    category,
+    scene,
+    revision = 1,
+    created_at,
+    updated_at,
+  }: Store['projects'][number]): Project =>
+    copy({ id, name, category, scene, revision, role: 'owner', owner: '', created_at, updated_at })
+  const add = (b: Pick<Project, 'name' | 'category' | 'scene'>) => {
+    const p = { ...copy(b), id: crypto.randomUUID(), created_at: now(), updated_at: now() }
+    store.projects.push(p)
+    keep()
+    return out(p)
+  }
+  const alone = async () => {
+    throw fail(503, 'Sharing needs the full website. This preview keeps everything in your browser.')
+  }
   return {
     me: async () => user,
     register: async () => user,
     login: async () => user,
     logout: async () => {},
-    projects: async ({ q, category, sort, limit = 24, offset = 0 }) => {
-      const all = store.projects.filter((p) => !p.deleted),
+    projects: async ({ q, category, sort, shared, limit = 24, offset = 0 }) => {
+      const all = shared ? [] : store.projects.filter((p) => !p.deleted).map(out),
         found = all.filter((p) => has(p.name, q) && (!category || p.category === category))
       const by = {
         recent: (a: Project, b: Project) => b.updated_at.localeCompare(a.updated_at),
@@ -49,26 +80,65 @@ export function demoApi(fail: (status: number, message: string) => Error): typeo
         name: (a: Project, b: Project) => a.name.localeCompare(b.name),
       }
       return {
-        items: copy(found.sort(by[sort ?? 'recent']).slice(offset, offset + limit)),
+        items: found.sort(by[sort ?? 'recent']).slice(offset, offset + limit),
         total: found.length,
         total_all: all.length,
       }
     },
-    project: async (id) => copy(project(id)),
-    createProject: async (b) => {
-      const p = { ...copy(b), id: crypto.randomUUID(), created_at: now(), updated_at: now() }
-      store.projects.push(p)
-      keep()
-      return copy(p)
+    project: async (id) => out(project(id)),
+    createProject: async (b) => add(b),
+    copyProject: async (id) => {
+      const { name, category, scene } = project(id)
+      return add({ name: `${name}, copy`, category, scene })
     },
-    updateProject: async (id, b) => {
-      const p = Object.assign(project(id), copy(b), { updated_at: now() })
+    updateProject: async (id, { scene, name, category, replace }) => {
+      const p = project(id)
+      if (scene) {
+        const last = p.versions?.[0]
+        if (replace || !last || Date.now() - Date.parse(last.created_at) > EVERY)
+          p.versions = [{ id: crypto.randomUUID(), created_at: now(), scene: p.scene }, ...(p.versions ?? [])].slice(
+            0,
+            8,
+          )
+        p.scene = copy(scene)
+        p.revision = (p.revision ?? 1) + 1
+      }
+      Object.assign(p, { name: name ?? p.name, category: category ?? p.category, updated_at: now() })
       keep()
-      return copy(p)
+      return out(p)
     },
-    budget: async (id) => copy(project(id).budget ?? PLAIN_BUDGET),
+    sync: alone,
+    versions: async (id) => (project(id).versions ?? []).map(({ id, created_at }) => ({ id, created_at })),
+    version: async (id, version) => {
+      const v = project(id).versions?.find((x) => x.id === version)
+      if (!v) throw fail(404, 'This version is not kept any more.')
+      return copy(v)
+    },
+    talks: async (id) => copy(project(id).talks ?? []),
+    keepTalk: async (id, b) => {
+      const p = project(id)
+      p.talks = [...(p.talks ?? []), copy(b)].slice(-30)
+      keep()
+      return b
+    },
+    sharing: alone,
+    setLink: alone,
+    invite: alone,
+    removeInvite: alone,
+    setRole: alone,
+    removeMember: alone,
+    seeInvite: alone,
+    acceptInvite: alone,
+    shared: alone,
+    copyShared: alone,
+    forgot: alone,
+    reset: alone,
+    changeName: alone,
+    changePassword: alone,
+    closeAccount: alone,
+    budget: async (id) => ({ budget: copy(project(id).budget ?? PLAIN_BUDGET), revision: 1 }),
     saveBudget: async (id, b) => {
-      project(id).budget = copy(b)
+      project(id).budget = copy(b.budget)
       keep()
       return copy(b)
     },
@@ -80,7 +150,7 @@ export function demoApi(fail: (status: number, message: string) => Error): typeo
       const p = store.projects.find((x) => x.id === id)!
       p.deleted = false
       keep()
-      return copy(p)
+      return out(p)
     },
     designs: async ({ q, limit = 24, offset = 0 }) => {
       const live = store.designs.filter((d) => store.projects.some((p) => p.id === d.project_id && !p.deleted)),

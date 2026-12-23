@@ -109,14 +109,14 @@ The pictures also got better: oak with richer grain, a marble slab with angular 
 - **Never tried with the real AI**, because there is no key here. Tests use a stand-in that answers like Claude, so the quality of real answers is unknown.
 - Without a key it runs in simple mode: a fixed set of words in English, no real understanding.
 - A single change can be switched off only until the design is changed in another way. Normal undo always works.
-- The conversation lasts until the page is closed. The changes are saved.
+- The last 30 requests of a conversation are shown again on the next visit. Taking back single changes of an old answer is not possible then; the history is.
 - It cannot add rooms, doors or windows to a design that exists.
 
 ## Done: phase 6, reference pictures and whole designs
 
 | Prompt | State |
 |---|---|
-| 21 Pictures | The Photos tab: add or drop JPEG, PNG or WebP up to 15 MB, progress, stop, a gallery for each project, remove. The server checks what is really in the file, draws it again without hidden data (such as the place it was taken) and shows it only to its owner |
+| 21 Pictures | The Photos tab: add or drop JPEG, PNG or WebP up to 15 MB, progress, stop, a gallery for each project, remove. The server checks what is really in the file, draws it again without hidden data (such as the place it was taken) and shows it only to people in the project |
 | 22 Reading a picture | Style, colours, floor, walls, ceiling, light and furniture as checked data. Each finding is marked Clear, Likely or Guess, with a list of what cannot be seen |
 | 23 Using it | Choose floor, walls, ceiling, light or furniture, piece by piece. It is tried out in the real room at its real size, with before and after and other layouts, and saved only after "Keep it". The picture itself is never pasted in. One step in undo |
 | 24 A design from a description | "Describe it" on the New project page: size, finishes, windows, light and furniture from one sentence, shown in 3D before the project is made. What was not said and had to be chosen is listed. Everything stays editable |
@@ -161,9 +161,27 @@ The pictures also got better: oak with richer grain, a marble slab with angular 
 - A design file (JSON) cannot be opened in the app again yet.
 - In the preview inside Claude the 3D file comes in a zip file, because Claude does not save GLB files directly.
 
+## Done: phase 9, accounts, saving and sharing
+
+| Prompt | State |
+|---|---|
+| 31 Accounts | On top of register, log in and log out: a link by email to choose a new password (once, for one hour), an account page to change name and password or close the account. A new password logs out every other device. Every route checks what a person may do in a project |
+| 32 Saving | Saves by itself as before. New: changes that cannot reach the server are kept in the browser and come back on the next visit; a history that keeps the design about every 10 minutes of work (the newest 40) and before every "Use this version"; requests to the assistant are kept |
+| 33 Sharing | A read-only link that needs no account, with walking and "Make my own copy"; invitations to look or to edit, for one person each; changing roles, removing people, leaving; "Shared with you" on the dashboard; copying a project |
+| 33 At the same time | People see who else is there and get each other's changes within seconds. Every save says which version it was made from, so nobody writes over changes they have not seen: the two are put together piece by piece. If both changed the same thing, the one who saves last keeps theirs and is told. If two buildings cannot be put together, that person chooses, and the other version stays in the history |
+
+### Limits
+
+- **Email was tried only with a stand-in for a mail server.** It needs an account at an email service (`SMTP_...` in `backend/.env`). Without one, the reset link is written to the server's log.
+- Email addresses are not checked when somebody registers, and cannot be changed yet.
+- Invitations are links that you send yourself. Whoever opens one first can use it.
+- Changes of other people arrive every 3 seconds or so, not with every movement of the mouse.
+- The history belongs to the design. Prices and pictures are not in it.
+- The preview inside Claude has no server, so sharing and accounts are explained there but do not work.
+
 ## Checked
 
-- 99 server tests, 91 website tests and 23 browser tests pass (the browser tests cover phases 1 to 8). Type check, lint and formatting pass.
+- 133 server tests, 109 website tests and 28 browser tests pass (the browser tests cover phases 1 to 9). Type check, lint and formatting pass.
 - Downloads were opened again: PDFs with pdf-lib and looked at as pictures, also with a Hindi name and ₹; the GLB of a two-floor house in Blender, at its right size.
 - The browser test of the Render panel uses a stand-in for Blender. Real Cycles pictures were made separately, through the app's own server: the oak room at 1920x1080 High (about 9 minutes on 4 processor cores), the blue room at 1920x1080 High (about 6 minutes) and at 1500x1500 High (under 2 minutes).
 - The six pictures on the front page are Cycles renders of rooms made with this app.
@@ -174,8 +192,6 @@ The pictures also got better: oak with richer grain, a marble slab with angular 
 
 - Walls are straight. Rooms have flat ceilings and there are no roofs.
 - Stairs are drawn with simple rules and are not a check against building rules.
-- No password reset or profile page (prompt 31).
-- Two browser tabs editing one project: the last save wins (prompts 32, 33).
 - Lists show up to 100 items; search finds the rest.
 - Prices are not decided; the pricing section says so.
 - Runs on your own computer only; hosting is phase 10. Not checked for production use.
@@ -184,4 +200,4 @@ The pictures also got better: oak with richer grain, a marble slab with angular 
 
 ## Next
 
-Phase 9: password reset and profile, versions, sharing.
+Phase 10: testing, performance and security, and getting it ready to host.

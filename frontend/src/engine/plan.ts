@@ -112,7 +112,7 @@ function seat(room: Room, o: SceneObject): SceneObject {
 }
 
 /** Moves furniture back inside its room, and doors and windows back onto their walls. */
-function settle(s: Scene, roomIds: string[]): Scene {
+export function settle(s: Scene, roomIds: string[]): Scene {
   const ids = new Set(roomIds)
   const objects = s.objects.map((o) => (ids.has(o.room_id) ? seat(roomOf(s, o.room_id)!, o) : o))
   const parts = new Map(s.partitions.map((p) => [p.id, p]))
