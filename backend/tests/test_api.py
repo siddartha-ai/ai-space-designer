@@ -193,3 +193,27 @@ def test_open_one_saved_design(make_user, scene):
     d = a.post(f"/api/projects/{p['id']}/designs", json={"name": "v1"}).json()
     assert a.get(f"/api/designs/{d['id']}").json()["scene"] == p["scene"]
     assert b.get(f"/api/designs/{d['id']}").status_code == 404
+
+
+def test_trim_and_styles_are_kept(make_user, scene):
+    c = make_user()
+    surface = {"material": "oakpanel", "color": "#a07d58", "tile_cm": 0}
+    scene["rooms"][0] |= {
+        "own_walls": {"0": surface},
+        "trim": {
+            "skirting": {"height": 0.5, "color": "#40589a"},
+            "beam": {"height": 0.6, "depth": 0.1, "color": "#40589a"},
+            "cove": True,
+            "downlights": True,
+        },
+    }
+    scene["openings"][0] |= {"style": "glass", "frame": "#1c1b1b", "bar": None}
+    scene["objects"][0] |= {"scale": [1, 1.2, 1], "locked": True}
+    kept = new(c, scene)["scene"]
+    assert kept["rooms"][0]["trim"] == scene["rooms"][0]["trim"]
+    assert kept["rooms"][0]["own_walls"] == {"0": surface}
+    assert kept["openings"][0]["style"] == "glass"
+    assert kept["objects"][0]["scale"] == [1, 1.2, 1] and kept["objects"][0]["locked"]
+    scene["rooms"][0]["own_walls"] = {"9": surface}
+    body = {"name": "x", "category": "room", "scene": scene}
+    assert c.post("/api/projects", json=body).status_code == 422

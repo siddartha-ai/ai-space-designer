@@ -24,7 +24,7 @@ Limit = Annotated[int, Query(ge=1, le=100)]
 Offset = Annotated[int, Query(ge=0)]
 
 
-def _own(db: Db, user: User, project_id: uuid.UUID, deleted: bool = False) -> Project:
+def own_project(db: Db, user: User, project_id: uuid.UUID, deleted: bool = False) -> Project:
     """The person's own project, or 404. Someone else's project looks like a missing one."""
     project = db.scalar(
         select(Project).where(
@@ -95,14 +95,14 @@ def create_project(body: ProjectIn, user: CurrentUser, db: Db) -> ProjectOut:
 
 @router.get("/projects/{project_id}")
 def get_project(project_id: uuid.UUID, user: CurrentUser, db: Db) -> ProjectOut:
-    return ProjectOut.model_validate(_own(db, user, project_id))
+    return ProjectOut.model_validate(own_project(db, user, project_id))
 
 
 @router.patch("/projects/{project_id}")
 def update_project(
     project_id: uuid.UUID, body: ProjectPatch, user: CurrentUser, db: Db
 ) -> ProjectOut:
-    project = _own(db, user, project_id)
+    project = own_project(db, user, project_id)
     if body.name is not None:
         project.name = body.name
     if body.category is not None:
@@ -117,13 +117,13 @@ def update_project(
 @router.delete("/projects/{project_id}", status_code=204)
 def delete_project(project_id: uuid.UUID, user: CurrentUser, db: Db) -> None:
     """Hides the project; it can be brought back with /restore."""
-    _own(db, user, project_id).deleted_at = datetime.now(UTC)
+    own_project(db, user, project_id).deleted_at = datetime.now(UTC)
     db.commit()
 
 
 @router.post("/projects/{project_id}/restore")
 def restore_project(project_id: uuid.UUID, user: CurrentUser, db: Db) -> ProjectOut:
-    project = _own(db, user, project_id, deleted=True)
+    project = own_project(db, user, project_id, deleted=True)
     project.deleted_at = None
     db.commit()
     return ProjectOut.model_validate(project)
@@ -132,7 +132,7 @@ def restore_project(project_id: uuid.UUID, user: CurrentUser, db: Db) -> Project
 @router.post("/projects/{project_id}/designs", status_code=201)
 def save_design(project_id: uuid.UUID, body: DesignIn, user: CurrentUser, db: Db) -> DesignOut:
     """Keeps a copy of the project's scene as it is now."""
-    project = _own(db, user, project_id)
+    project = own_project(db, user, project_id)
     design = Design(project=project, name=body.name, scene=project.scene)
     db.add(design)
     db.commit()
