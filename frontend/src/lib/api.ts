@@ -1,4 +1,5 @@
 import type { Plan } from '../engine/brief'
+import type { Budget } from '../engine/budget'
 import type { Answer } from '../engine/commands'
 import type { Reading } from '../engine/reading'
 import type { Category, Scene, Units } from '../engine/scene'
@@ -177,6 +178,8 @@ const server = {
   createProject: (b: { name: string; category: Category; scene: Scene }) => call<Project>('POST', '/projects', b),
   updateProject: (id: string, b: { name?: string; category?: Category; scene?: Scene }) =>
     call<Project>('PATCH', `/projects/${id}`, b),
+  budget: (id: string) => call<Budget>('GET', `/projects/${id}/budget`),
+  saveBudget: (id: string, b: Budget) => call<Budget>('PUT', `/projects/${id}/budget`, b),
   deleteProject: (id: string) => call<void>('DELETE', `/projects/${id}`),
   restoreProject: (id: string) => call<Project>('POST', `/projects/${id}/restore`),
   designs: (p: { q?: string; limit?: number; offset?: number }, signal?: AbortSignal) =>
@@ -214,6 +217,11 @@ const server = {
   sendPicture: (id: string, picture: Blob) => call<Render>('PUT', `/renders/${id}/picture`, picture),
   cancelRender: (id: string) => call<Render>('POST', `/renders/${id}/cancel`),
   deleteRender: (id: string) => call<void>('DELETE', `/renders/${id}`),
+  pictureFile: async (id: string): Promise<Blob> => {
+    const r = await fetch(`/api/renders/${id}/picture`)
+    if (!r.ok) throw new ApiError(r.status, 'This picture could not be loaded. Try again.')
+    return r.blob()
+  },
   pictureUrl: (id: string) => `/api/renders/${id}/picture`,
 }
 export const api: typeof server = STATIC ? demoApi((status, message) => new ApiError(status, message)) : server

@@ -154,6 +154,26 @@ export function onArrival(f: () => void): () => void {
   return () => listeners.delete(f)
 }
 export const arrived = () => listeners.forEach((f) => f())
+const loading = new Set<Promise<unknown>>()
+/** Keeps count of a picture or model that is on its way. */
+export function track<T>(p: Promise<T>): Promise<T> {
+  loading.add(p)
+  void p.then(
+    () => loading.delete(p),
+    () => loading.delete(p),
+  )
+  return p
+}
+const frame = () => new Promise((done) => setTimeout(done, 60))
+/** Resolves once everything that a view asked for has arrived and is in place. */
+export async function settled(): Promise<void> {
+  await frame()
+  while (loading.size) {
+    await Promise.allSettled([...loading])
+    // what arrived may ask for more, such as the pictures of a model
+    await frame()
+  }
+}
 
 function texture(source: HTMLCanvasElement | HTMLImageElement, color = false) {
   const t = new THREE.Texture(source)
@@ -184,7 +204,7 @@ export function finish(s: FinishOf): Finish {
     cache.delete(old)
   }
   cache.set(key, f)
-  void Promise.all([paint(s), image(look.file + '-normal')]).then(([p, n]) => {
+  const pictures = Promise.all([paint(s), image(look.file + '-normal')]).then(([p, n]) => {
     if (!p) return
     material.color.set('#ffffff')
     material.map = texture(p.color, true)
@@ -197,6 +217,7 @@ export function finish(s: FinishOf): Finish {
     material.needsUpdate = true
     arrived()
   })
+  void track(pictures)
   return f
 }
 export const finishOf = (s: Surface) => finish(s)
@@ -211,7 +232,7 @@ export function picture(name: 'slab' | 'georug', rough: number, relief = 0): THR
   material.name = name
   f = { material, w: 1, h: 1 }
   cache.set(key, f)
-  void Promise.all([image(name), relief ? image(`${name}-normal`) : null]).then(([p, n]) => {
+  const pictures = Promise.all([image(name), relief ? image(`${name}-normal`) : null]).then(([p, n]) => {
     if (!p) return
     material.color.set('#ffffff')
     material.map = texture(p, true)
@@ -222,5 +243,6 @@ export function picture(name: 'slab' | 'georug', rough: number, relief = 0): THR
     material.needsUpdate = true
     arrived()
   })
+  void track(pictures)
   return material
 }

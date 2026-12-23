@@ -20,6 +20,7 @@ import {
 } from '../engine/shoot'
 import { NotSupported, trace } from '../engine/trace'
 import { api, messageOf, type Render, type RenderQuality } from '../lib/api'
+import { fileName, saveFile } from '../lib/save'
 import { Dialog } from './Dialog'
 import { Room3D } from './Room3D'
 
@@ -231,6 +232,13 @@ export default function RenderPanel({
     }
     await load()
   }
+  const download = async (r: Render) => {
+    try {
+      await saveFile(fileName(r.name, '', 'jpg'), await api.pictureFile(r.id))
+    } catch (e) {
+      setError(e instanceof Error ? e.message : messageOf(e))
+    }
+  }
   const listed = renders.filter((r) => r.status !== 'waiting' && r.status !== 'cancelled'),
     shown = listed.find((r) => r.id === open)
   const box = useMemo(() => ({ width: `min(100cqw, calc(100cqh * ${aspect}))`, aspectRatio: String(aspect) }), [aspect])
@@ -300,9 +308,9 @@ export default function RenderPanel({
               <button className="btn-line" onClick={() => setOpen(null)}>
                 Back to the camera
               </button>
-              <a className="btn-main" href={api.pictureUrl(shown.id)} download={`${shown.name}.jpg`}>
+              <button className="btn-main" onClick={() => void download(shown)}>
                 Download
-              </a>
+              </button>
               <p className="w-full text-sm text-mute">A picture of the idea, not a drawing to build from.</p>
             </div>
           )}
