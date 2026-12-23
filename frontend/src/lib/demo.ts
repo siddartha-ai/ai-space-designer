@@ -1,5 +1,5 @@
 // Stands in for the server in the website-only preview. Work stays in this browser and nowhere else.
-import type { api as Api, Design, Project, User } from './api'
+import type { api as Api, Design, Project, Render, User } from './api'
 
 const KEY = 'space-designer-preview'
 interface Store {
@@ -21,6 +21,8 @@ const keep = () => {
 }
 const now = () => new Date().toISOString(),
   copy = <T>(v: T): T => structuredClone(v)
+/** Pictures are too big for the browser's small store: they last until the page is closed. */
+const pictures = new Map<string, { render: Render; url?: string }>()
 const user: User = { id: 'preview', name: 'Preview', email: '', created_at: now() }
 const has = (name: string, q?: string) => name.toLowerCase().includes((q ?? '').toLowerCase())
 
@@ -101,5 +103,44 @@ export function demoApi(fail: (status: number, message: string) => Error): typeo
       store.designs = store.designs.filter((d) => d.id !== id)
       keep()
     },
+    renderEngine: async () => ({ cycles: false }),
+    renders: async (id) =>
+      [...pictures.values()]
+        .map((p) => p.render)
+        .filter((r) => r.project_id === id && r.status === 'done')
+        .reverse(),
+    askRender: async (project_id, { name, engine, quality, size }) => {
+      const render: Render = {
+        id: crypto.randomUUID(),
+        project_id,
+        name,
+        engine,
+        quality,
+        width: size[0],
+        height: size[1],
+        status: 'waiting',
+        progress: 0,
+        message: null,
+        seconds: null,
+        created_at: now(),
+      }
+      pictures.set(render.id, { render })
+      return render
+    },
+    sendModel: async () => {
+      throw fail(503, 'There is no render server in the preview.')
+    },
+    sendPicture: async (id, picture) => {
+      const p = pictures.get(id)!
+      p.url = URL.createObjectURL(picture)
+      p.render = { ...p.render, status: 'done', progress: 1 }
+      return p.render
+    },
+    cancelRender: async (id) => ({ ...pictures.get(id)!.render, status: 'cancelled' }),
+    deleteRender: async (id) => {
+      URL.revokeObjectURL(pictures.get(id)?.url ?? '')
+      pictures.delete(id)
+    },
+    pictureUrl: (id) => pictures.get(id)?.url ?? '',
   }
 }

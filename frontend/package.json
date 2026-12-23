@@ -22,6 +22,8 @@
     "react-dom": "^19.3.1",
     "react-router": "^8.5.5",
     "three": "^0.188.0",
+    "three-gpu-pathtracer": "^0.0.28",
+    "three-mesh-bvh": "^0.10.1",
     "zustand": "^5.1.1"
   },
   "devDependencies": {
@@ -38,5 +40,8 @@
     "typescript": "~7.1.2",
     "vite": "^8.4.5",
     "vitest": "^5.1.2"
+  },
+  "overrides": {
+    "three-mesh-bvh": "$three-mesh-bvh"
   }
 }

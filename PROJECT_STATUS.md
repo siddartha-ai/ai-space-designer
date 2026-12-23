@@ -35,14 +35,58 @@ Brought forward because it matters most to the person this is for. Covers most o
 | Light | Light from real surroundings, sun through the windows only, warm lamps in the evening |
 | Picture quality | Fast, Balanced (soft shading in corners) and Best (finer shadows, also from lamps); kept per computer |
 
+## Done: phase 3, the editor
+
+| Prompt | State |
+|---|---|
+| 09 Editor layout | Rooms and furniture on the left, the design in the middle, properties on the right; undo, redo, saving by itself |
+| 10 Editing objects | Add from a library with photos, search, drag in 2D or 3D, turn, resize, recolour, copy, lock, remove; keyboard shortcuts; snapping to walls |
+| 11 Doors and windows | Single, double, sliding and glass doors; standard, sliding and floor-to-ceiling windows; size, place, frame colour, a bar across the glass |
+| 12 Measuring | Tape in 2D and 3D, distances from the picked piece to the walls, metres, feet or inches |
+
+## Done: photo-real pictures
+
+Two ways of showing a room, kept apart on purpose:
+
+| | Editor | Render button |
+|---|---|---|
+| Made by | three.js in the browser, many times a second | Blender Cycles on the server, or light tracing in the browser when the server has no Blender |
+| Light | Real-time lights and shadows, a picture of surroundings, soft shading in corners. **An approximation** | Every ray is followed and bounces between surfaces: real indirect light, soft shadows, reflections, light through curtains and shades |
+| For | Designing | The picture you show to others |
+
+What was added:
+
+| Part | State |
+|---|---|
+| Render panel | Preview, High and Ultra; four sizes up to 3840; four shapes; progress, stop, download; pictures are saved with the project |
+| Cameras | As on screen, eye level, wide, straight on, close-up, isometric, from above, other corners, or turned by hand; lens, camera height, soft background |
+| Light | Morning sun, golden hour, soft daylight, evening with lamps; warmer or cooler picture, colour of the lamps in kelvin, brightness, contrast |
+| Furniture | 101 pieces. Most are models of real products (Amazon Berkeley Objects); beds with draped covers, pillows and throws, curtains and lamps are our own |
+| Finishes | Oak panels, veined marble, linen, wool, wood grain, all with relief and roughness at real size; a finish of its own for each wall |
+| Details | Skirting of any height and colour, beams, a hidden light around the ceiling, small ceiling lights, rounded edges, frames and bars |
+| Outside the window | Trees, bushes, a lawn and a brick house as real 3D shapes in Cycles pictures |
+| When something is missing | No Blender: the browser makes the picture. No 3D support or too little memory: a clear message. A texture that does not arrive: its plain colour. A model that does not arrive: a plain block of its size |
+| Finished rooms | An oak and marble bedroom and a blue bedroom to start from |
+
+### Limits of the pictures
+
+- Cycles without a graphics card takes minutes for a High picture, and much longer for Ultra. With a card that Blender supports it uses that; this was not tested here, because there was none.
+- Pictures made by the browser are less fine than Cycles: a simpler garden behind the glass, less light through cloth, softer detail. Tested only with software rendering at a small size.
+- The garden is the same everywhere. Real views need better free pictures than we could reach.
+- Cloth is modelled beforehand; it does not fall differently when a bed is resized.
+- Blender 5.3 as a Python module needs Python 3.13 and is not available for Intel Macs.
+- Pictures wait in one line per server.
+
 ## Checked
 
-- 33 server tests, 34 website tests (including about 270 generated buildings), 9 browser tests of the whole app
+- 49 server tests, 45 website tests and 12 browser tests pass (the browser tests cover phases 1 to 3). Type check, lint and formatting pass.
+- The browser test of the Render panel uses a stand-in for Blender. Real Cycles pictures were made separately, through the app's own server: the oak room at 1920x1080 High (about 9 minutes on 4 processor cores), the blue room at 1920x1080 High (about 6 minutes) and at 1500x1500 High (under 2 minutes).
+- The six pictures on the front page are Cycles renders of rooms made with this app.
+- Compared with the oak and marble target picture, ours still falls short: the wood is more orange with less grain, the marble veins are simpler, the bedding is too smooth, the flowers are small, and the garden and house look computer-made.
 - Pages looked at on a wide screen and a phone size
 
 ## Limits today
 
-- Furniture is placed for you and can be removed, but not moved or added yet (phase 3).
 - Walls are straight. Rooms have flat ceilings and there are no roofs.
 - Stairs are drawn with simple rules and are not a check against building rules.
 - No AI features yet (phases 5 and 6). The website lists them as being built.
@@ -55,4 +99,4 @@ Brought forward because it matters most to the person this is for. Covers most o
 
 ## Next
 
-The editor of phase 3: add, move, turn, resize and copy furniture; more doors and windows; measuring. Then the rest of phase 4.
+The rest of phase 4: materials with adjustable roughness, reflection and scale, ceilings and furniture included; lights as things you can place. Then the AI of phase 5.
