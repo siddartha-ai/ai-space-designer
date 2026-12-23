@@ -132,7 +132,7 @@ The pictures also got better: oak with richer grain, a marble slab with angular 
 
 ## Checked
 
-- 91 server tests, 72 website tests and 19 browser tests pass (the browser tests cover phases 1 to 6). Type check, lint and formatting pass.
+- 91 server tests, 73 website tests and 19 browser tests pass (the browser tests cover phases 1 to 6). Type check, lint and formatting pass.
 - The browser test of the Render panel uses a stand-in for Blender. Real Cycles pictures were made separately, through the app's own server: the oak room at 1920x1080 High (about 9 minutes on 4 processor cores), the blue room at 1920x1080 High (about 6 minutes) and at 1500x1500 High (under 2 minutes).
 - The six pictures on the front page are Cycles renders of rooms made with this app.
 - Compared with the oak and marble target picture, ours still falls short: the garden and house look computer-made, the bedding has less detail than real linen, the flowers are small, and the room has fewer small things in it.
