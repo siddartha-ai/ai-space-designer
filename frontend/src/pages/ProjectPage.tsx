@@ -31,9 +31,13 @@ import {
   type Units,
 } from '../engine/scene'
 import { api, ApiError, messageOf, type Design } from '../lib/api'
+import { useBudget } from '../stores/budget'
 import { useEditor } from '../stores/editor'
 
 const RenderPanel = lazy(() => import('../components/RenderPanel'))
+const BudgetPanel = lazy(() => import('../components/BudgetPanel'))
+const ExportPanel = lazy(() => import('../components/ExportPanel'))
+type OnScreen = { onScreen: { shot: Shot; view: CameraView } | null }
 const VIEWS: [CameraView, string][] = [
   ['cutaway', 'Outside'],
   ['top', 'From above'],
@@ -223,9 +227,10 @@ function Editor() {
   const [tool, setTool] = useState<Tool>('select'),
     [hint, setHint] = useState(''),
     [reset, setReset] = useState(0),
-    [dialog, setDialog] = useState<'details' | 'version' | null>(null),
+    [dialog, setDialog] = useState<'details' | 'version' | 'budget' | null>(null),
     [toast, setToast] = useState(''),
-    [render, setRender] = useState<{ onScreen: { shot: Shot; view: CameraView } | null } | null>(null)
+    [render, setRender] = useState<OnScreen | null>(null),
+    [download, setDownload] = useState<OnScreen | null>(null)
   // a walk: where it began, the room the person is in now, and how the arrows on the screen are held
   const [walk, setWalk] = useState({ start: { room: '', n: 0 }, here: '', full: false }),
     drive = useRef<Drive>({ x: 0, z: 0 }),
@@ -334,7 +339,7 @@ function Editor() {
       }
     }
     const leave = (e: BeforeUnloadEvent) => {
-      if (useEditor.getState().save !== 'saved') e.preventDefault()
+      if (useEditor.getState().save !== 'saved' || useBudget.getState().save !== 'saved') e.preventDefault()
     }
     window.addEventListener('keydown', keys)
     window.addEventListener('beforeunload', leave)
@@ -414,10 +419,16 @@ function Editor() {
             </button>
           ))}
         </div>
+        <button className="btn-line" onClick={() => setDialog('budget')}>
+          Budget
+        </button>
         <button className="btn-line" onClick={() => setDialog('version')}>
           Save a version
         </button>
-        <button className="btn-main" disabled={!stand} onClick={() => void openRender()}>
+        <button className="btn-line" disabled={!stand} onClick={() => void onScreen().then(setDownload)}>
+          Download
+        </button>
+        <button className="btn-main" disabled={!stand} onClick={() => void onScreen().then(setRender)}>
           Render
         </button>
       </header>
@@ -601,6 +612,28 @@ function Editor() {
           />
         </Suspense>
       )}
+      {download && (
+        <Suspense>
+          <ExportPanel
+            scene={scene}
+            project={project}
+            onScreen={download.onScreen}
+            roomId={walking ? walk.here : stand?.id}
+            level={all ? 'all' : level}
+            low={low}
+            onRender={() => {
+              setRender(download)
+              setDownload(null)
+            }}
+            onClose={() => setDownload(null)}
+          />
+        </Suspense>
+      )}
+      {dialog === 'budget' && (
+        <Suspense>
+          <BudgetPanel scene={scene} projectId={project.id} name={project.name} onClose={() => setDialog(null)} />
+        </Suspense>
+      )}
       {dialog === 'version' && (
         <VersionDialog
           onClose={() => setDialog(null)}
@@ -721,11 +754,12 @@ function Editor() {
       </nav>
     )
   }
-  async function openRender() {
+  /** Where the camera of the 3D view is, to begin with in a picture */
+  async function onScreen(): Promise<OnScreen> {
     const s = stage.current
-    if (!s) return setRender({ onScreen: null })
+    if (!s) return { onScreen: null }
     const { shotFrom } = await import('../engine/shoot')
-    setRender({ onScreen: { shot: shotFrom(s), view } })
+    return { onScreen: { shot: shotFrom(s), view } }
   }
   function addRoom() {
     const [s, id] = plan.addRoomBeside(scene, level)

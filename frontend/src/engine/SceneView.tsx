@@ -943,14 +943,40 @@ function Landing({ floor, target }: { floor: number; target: { current: ((e: Dra
   }, [aim, floor, target])
   return null
 }
+/** The colour behind the view, --color-stage in index.css */
+const STAGE = '#ece6e0'
 function Report({ to }: { to: (stage: Stage | null) => void }) {
   const scene = useThree((s) => s.scene),
     camera = useThree((s) => s.camera) as THREE.PerspectiveCamera,
-    gl = useThree((s) => s.gl)
+    gl = useThree((s) => s.gl),
+    get = useThree((s) => s.get)
   useEffect(() => {
-    to({ scene, camera, gl })
+    const picture = async (width: number) => {
+      const { size, viewport, setDpr } = get(),
+        was = viewport.dpr
+      setDpr(width / size.width)
+      try {
+        // the soft shading makes itself ready for the new size
+        await new Promise((done) => setTimeout(done, 120))
+        const c = document.createElement('canvas')
+        c.width = width
+        c.height = Math.round((width * size.height) / size.width)
+        const g = c.getContext('2d')!
+        g.fillStyle = STAGE
+        g.fillRect(0, 0, c.width, c.height)
+        get().advance(performance.now())
+        g.drawImage(gl.domElement, 0, 0, c.width, c.height)
+        return await new Promise<Blob>((done, fail) =>
+          c.toBlob((b) => (b ? done(b) : fail(new Error('This picture is too big for this browser.')))),
+        )
+      } finally {
+        setDpr(was)
+        get().invalidate()
+      }
+    }
+    to({ scene, camera, gl, picture })
     return () => to(null)
-  }, [to, scene, camera, gl])
+  }, [to, scene, camera, gl, get])
   return null
 }
 type V3 = [number, number, number]
