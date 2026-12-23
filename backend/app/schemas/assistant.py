@@ -154,6 +154,41 @@ AnyCommand = Annotated[
 ]
 
 
+def faults(commands: list, scene: Scene) -> list[str]:
+    """What is wrong with these commands for this design. Empty: they can be carried out."""
+    rooms = {r.id: r for r in scene.rooms}
+    objects = {o.id: o for o in scene.objects}
+    wrong: list[str] = []
+    for n, c in enumerate(commands):
+        asked = [*getattr(c, "rooms", []), *([c.room] if getattr(c, "room", None) else [])]
+        things = [*getattr(c, "objects", []), *([c.object] if hasattr(c, "object") else [])]
+        bad = [i for i in asked if i not in rooms] + [i for i in things if i not in objects]
+        wrong += [f"commands.{n}: there is nothing with id {i!r}" for i in bad]
+        if bad:
+            continue
+        if any(objects[i].locked for i in things):
+            wrong.append(f"commands.{n}: a locked object cannot be changed")
+        if isinstance(c, Finish) and c.wall is not None:
+            if any(c.wall >= len(rooms[i].points) for i in c.rooms):
+                wrong.append(f"commands.{n}: there is no wall {c.wall}")
+        if isinstance(c, Change):
+            kinds = [KINDS.get(objects[i].kind, {}) for i in c.objects]
+            if c.color and not all(k.get("colour") for k in kinds):
+                wrong.append(f"commands.{n}: not all of these can take another colour")
+            lamp = (c.lamp_on, c.lamp_level, c.lamp_kelvin) != (None, None, None)
+            if lamp and not all(k.get("lamp") for k in kinds):
+                wrong.append(f"commands.{n}: not all of these are lamps")
+        if isinstance(c, Resize) and (c.length or c.width):
+            p = rooms[c.room].points
+            square = all(
+                abs(a[0] - b[0]) < 0.01 or abs(a[1] - b[1]) < 0.01
+                for a, b in zip(p, p[1:] + p[:1], strict=True)
+            )
+            if len(p) != 4 or not square:
+                wrong.append(f"commands.{n}: only the height of this room can be set")
+    return wrong
+
+
 class Answer(Strict):
     reply: Annotated[str, Field(min_length=1, max_length=2000)]
     question: Annotated[str, Field(max_length=500)] | None = None
@@ -161,38 +196,24 @@ class Answer(Strict):
     ideas: Annotated[list[Annotated[str, Field(max_length=200)]], Field(max_length=6)] = []
 
     def check(self, scene: Scene) -> list[str]:
-        """What is wrong with these commands for this design. Empty: they can be carried out."""
-        rooms = {r.id: r for r in scene.rooms}
-        objects = {o.id: o for o in scene.objects}
-        wrong: list[str] = []
-        for n, c in enumerate(self.commands):
-            asked = [*getattr(c, "rooms", []), *([c.room] if getattr(c, "room", None) else [])]
-            things = [*getattr(c, "objects", []), *([c.object] if hasattr(c, "object") else [])]
-            bad = [i for i in asked if i not in rooms] + [i for i in things if i not in objects]
-            wrong += [f"commands.{n}: there is nothing with id {i!r}" for i in bad]
-            if bad:
-                continue
-            if any(objects[i].locked for i in things):
-                wrong.append(f"commands.{n}: a locked object cannot be changed")
-            if isinstance(c, Finish) and c.wall is not None:
-                if any(c.wall >= len(rooms[i].points) for i in c.rooms):
-                    wrong.append(f"commands.{n}: there is no wall {c.wall}")
-            if isinstance(c, Change):
-                kinds = [KINDS.get(objects[i].kind, {}) for i in c.objects]
-                if c.color and not all(k.get("colour") for k in kinds):
-                    wrong.append(f"commands.{n}: not all of these can take another colour")
-                lamp = (c.lamp_on, c.lamp_level, c.lamp_kelvin) != (None, None, None)
-                if lamp and not all(k.get("lamp") for k in kinds):
-                    wrong.append(f"commands.{n}: not all of these are lamps")
-            if isinstance(c, Resize) and (c.length or c.width):
-                p = rooms[c.room].points
-                square = all(
-                    abs(a[0] - b[0]) < 0.01 or abs(a[1] - b[1]) < 0.01
-                    for a, b in zip(p, p[1:] + p[:1], strict=True)
-                )
-                if len(p) != 4 or not square:
-                    wrong.append(f"commands.{n}: only the height of this room can be set")
-        return wrong
+        return faults(self.commands, scene)
+
+
+class Tip(Strict):
+    """One suggestion that can be accepted or turned down by itself."""
+
+    subject: Literal["placement", "walking", "light", "colour", "material", "space", "style"]
+    title: Annotated[str, Field(min_length=1, max_length=120)]
+    why: Annotated[str, Field(min_length=1, max_length=600)]
+    commands: Annotated[list[AnyCommand], Field(min_length=1, max_length=20)]
+
+
+class Tips(Strict):
+    tips: Annotated[list[Tip], Field(max_length=8)]
+
+    def check(self, scene: Scene) -> list[str]:
+        found = [(n, faults(t.commands, scene)) for n, t in enumerate(self.tips)]
+        return [f"tips.{n}.{wrong}" for n, list_ in found for wrong in list_]
 
 
 class Picked(Strict):
@@ -215,6 +236,15 @@ class Ask(Strict):
     scene: Scene
     room: Id | None = None
     picked: Picked | None = None
+
+
+class Advise(Strict):
+    scene: Scene
+    room: Id
+    # what the person has seen already
+    known: Annotated[
+        list[Annotated[str, Field(min_length=1, max_length=200)]], Field(max_length=60)
+    ] = []
 
 
 class AssistantOut(BaseModel):

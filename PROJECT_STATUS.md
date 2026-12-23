@@ -198,9 +198,27 @@ The pictures also got better: oak with richer grain, a marble slab with angular 
 - Backups stay on the same server until somebody copies them elsewhere, and are not encrypted.
 - Most component behaviour is tested through the browser and not with separate component tests.
 
+## Done: advanced design help
+
+The Ideas tab in the editor, prompts 37 to 40.
+
+| Prompt | State |
+|---|---|
+| 37 Recommendations | Tips on furniture placement, light, colours, materials, use of space, walking space and style, each with its reason. Every tip can be seen in the room first, accepted, or turned down by itself, and turned-down tips can be brought back. The tips come from rules in the browser; with an AI key the AI can add more |
+| 38 Styles | Minimalist, modern luxury, Scandinavian, industrial, contemporary, traditional Indian, Japandi, Mediterranean, rustic and Art Deco. Sizes, walls, doors and windows stay. Furniture is swapped only where the new piece fits, and locked pieces are left alone. The style is shown as a try-out and saved only when kept |
+| 39 Alternatives | Three designs beside the one of today, each with its own arrangement, materials, light, explanation and cost. The cost uses only prices the person filled in. Nothing is changed until one is kept, and the old design stays in the history |
+| 40 Building check | How rooms connect, ways through, doors and windows, space around furniture, daylight, fresh air and use of space. Problems are explained, some with a button that adds a door or window. The page says that these are hints and not an approval, and where to ask a professional |
+
+### Limits of the design help
+
+- **The AI tips have never been tried with the real AI,** because there is no key yet. Tests use a stand-in.
+- Tips, styles, designs and the check follow fixed rules of thumb. They do not know local building rules, structure, wiring or plumbing.
+- Styles use the finishes and furniture in our catalogue, so not every style has its own pieces.
+- Turned-down tips are remembered in one browser, not in the account.
+
 ## Checked
 
-- 147 server tests, 109 website tests and 30 browser tests pass (the browser tests cover phases 1 to 10). Type check, lint and formatting pass.
+- 148 server tests, 119 website tests and 35 browser tests pass; one browser test is skipped, because it needs the server containers (the browser tests cover all phases). Type check, lint and formatting pass.
 - Downloads were opened again: PDFs with pdf-lib and looked at as pictures, also with a Hindi name and ₹; the GLB of a two-floor house in Blender, at its right size.
 - The browser test of the Render panel uses a stand-in for Blender. Real Cycles pictures were made separately, through the app's own server: the oak room at 1920x1080 High (about 9 minutes on 4 processor cores), the blue room at 1920x1080 High (about 6 minutes) and at 1500x1500 High (under 2 minutes).
 - The six pictures on the front page are Cycles renders of rooms made with this app.
@@ -219,4 +237,4 @@ The pictures also got better: oak with richer grain, a marble slab with angular 
 
 ## Next
 
-The advanced prompts, 37 to 40: recommendations, changing the style of a room, comparing alternatives, and building intelligence.
+All 40 prompts have been built. What is left needs an account or a decision from the owner: an API key for the AI, a server with a domain name, and an email service. After that, the AI and the hosting must be tried for real.

@@ -15,7 +15,7 @@ import anthropic
 from pydantic import BaseModel, ValidationError
 
 from app.core.config import get_settings
-from app.schemas.assistant import CATALOG, Answer, Ask
+from app.schemas.assistant import CATALOG, Advise, Answer, Ask, Tips
 from app.schemas.looks import Brief, Plan, Reading
 
 log = logging.getLogger("spaces")
@@ -49,20 +49,23 @@ def client() -> anthropic.Anthropic:
 
 
 @lru_cache
-def instructions(name: str) -> str:
+def instructions(*names: str) -> str:
     """The same for every request, so that it can be cached."""
+    text = "\n".join((HERE / name).read_text() for name in names)
     catalog = json.dumps(CATALOG, ensure_ascii=False, separators=(",", ":"))
-    return f"{(HERE / name).read_text()}\n## The catalogue\n\n{catalog}"
+    return f"{text}\n## The catalogue\n\n{catalog}"
 
 
-def context(ask: Ask) -> str:
+def context(ask: Ask | Advise) -> str:
     """The design as the AI gets it. Very large ones hold the furniture of one room only."""
     scene = ask.scene.model_dump(mode="json", exclude_defaults=True, exclude={"version"})
     if len(ask.scene.objects) > MOST_OBJECTS:
         near = [o for o in scene["objects"] if o["room_id"] == ask.room]
         scene["objects"] = near[:MOST_OBJECTS]
         scene["note"] = "Only the furniture of the current room is listed."
-    picked = ask.picked.model_dump(exclude_none=True) if ask.picked else None
+    picked = None
+    if isinstance(ask, Ask) and ask.picked:
+        picked = ask.picked.model_dump(exclude_none=True)
     return json.dumps(
         {"design": scene, "room": ask.room, "picked": picked},
         ensure_ascii=False,
@@ -93,7 +96,19 @@ def ask_ai(ask: Ask) -> Answer:
     def fits(answer: Answer) -> str:
         return "\n".join(answer.check(ask.scene)[:12])
 
-    return converse("instructions.md", messages, Answer, fits)
+    return converse(("instructions.md",), messages, Answer, fits)
+
+
+def advise(ask: Advise) -> Tips:
+    """Suggestions for one room, each with its own changes."""
+    known = "\n".join(f"- {t}" for t in ask.known) or "- nothing"
+    words = f"{context(ask)}\n\nThe person has seen these already:\n{known}"
+
+    def fits(tips: Tips) -> str:
+        return "\n".join(tips.check(ask.scene)[:12])
+
+    messages = [{"role": "user", "content": words}]
+    return converse(("instructions.md", "advice.md"), messages, Tips, fits)
 
 
 def look_at(picture: bytes, subject: str) -> Reading:
@@ -101,7 +116,7 @@ def look_at(picture: bytes, subject: str) -> Reading:
     source = {"type": "base64", "media_type": "image/webp", "data": b64encode(picture).decode()}
     words = f"The person says that this picture is about: {subject}."
     content = [{"type": "image", "source": source}, {"type": "text", "text": words}]
-    reading = converse("look.md", [{"role": "user", "content": content}], Reading)
+    reading = converse(("look.md",), [{"role": "user", "content": content}], Reading)
     if reading.is_empty():
         raise AssistantError(422, "No room, furniture or material was found in this picture.")
     return reading
@@ -110,11 +125,14 @@ def look_at(picture: bytes, subject: str) -> Reading:
 def design(brief: Brief) -> Plan:
     """A plan for a whole space, from a description."""
     words = f"They usually measure in {brief.units}.\n\nThe description: {brief.message}"
-    return converse("design.md", [{"role": "user", "content": words}], Plan)
+    return converse(("design.md",), [{"role": "user", "content": words}], Plan)
 
 
 def converse(
-    guide: str, messages: list, kind: type[T], fits: Callable[[T], str] = lambda _: ""
+    guide: tuple[str, ...],
+    messages: list,
+    kind: type[T],
+    fits: Callable[[T], str] = lambda _: "",
 ) -> T:
     """Asks Claude for one JSON object, and asks again when it does not hold up."""
     if not _lines.acquire(blocking=False):
@@ -125,7 +143,7 @@ def converse(
         _lines.release()
 
 
-def _converse(guide: str, messages: list, kind: type[T], fits: Callable[[T], str]) -> T:
+def _converse(guide: tuple[str, ...], messages: list, kind: type[T], fits: Callable[[T], str]) -> T:
     for _ in range(1 + RETRIES):
         try:
             r = client().beta.messages.create(
@@ -134,7 +152,7 @@ def _converse(guide: str, messages: list, kind: type[T], fits: Callable[[T], str
                 system=[
                     {
                         "type": "text",
-                        "text": instructions(guide),
+                        "text": instructions(*guide),
                         "cache_control": {"type": "ephemeral"},
                     }
                 ],

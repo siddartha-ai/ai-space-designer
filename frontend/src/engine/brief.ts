@@ -207,7 +207,7 @@ const KIND_WORDS: [Category, RegExp][] = [
   ['home', /\bhouse\b|\bhome\b|\bvilla\b/],
 ]
 /** What stands in a space when the description names nothing */
-const USUAL: Partial<Record<Category | 'living' | 'dining' | 'study', [Kind, number][]>> = {
+export const USUAL: Partial<Record<Category | 'living' | 'dining' | 'study', [Kind, number][]>> = {
   cafe: [['counter', 1], ['roundstool', 3], ['cafeset', 0], ['bakersrack', 1], ['plant', 2], ['pendant', 0], ['frames', 1], ['clock', 1]], // prettier-ignore
   restaurant: [
     ['dining', 0],

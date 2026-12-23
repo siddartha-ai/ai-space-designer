@@ -186,6 +186,9 @@ export function demoApi(fail: (status: number, message: string) => Error): typeo
     ask: async () => {
       throw fail(503, 'This server has no AI.')
     },
+    tips: async () => {
+      throw fail(503, 'This server has no AI.')
+    },
     plan: async () => {
       throw fail(503, 'This server has no AI.')
     },
