@@ -38,9 +38,9 @@ export const LIGHTS = {
   },
   golden: {
     name: 'Golden hour',
-    white: 4350,
-    tint: -9,
-    sun: { height: 17, turn: 44, power: 22, kelvin: 3500, softness: 0.9 },
+    white: 4700,
+    tint: -4,
+    sun: { height: 17, turn: 44, power: 22, kelvin: 4200, softness: 0.9 },
     sky: { power: 1.6, color: [0.86, 0.92, 1] },
     view: 2.4,
     lamps: 0.6,

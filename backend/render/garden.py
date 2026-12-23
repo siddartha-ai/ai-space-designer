@@ -159,6 +159,12 @@ def _lawn(dim):
     t.links.new(at.outputs["Object"], noise.inputs[0])
     t.links.new(noise.outputs[0], mix.inputs[0])
     t.links.new(mix.outputs[0], b.inputs["Base Color"])
+    # blades of grass, too small to be shapes of their own
+    blades = _node(t, "ShaderNodeTexNoise", Scale=70, Detail=6, Roughness=0.8)
+    t.links.new(at.outputs["Object"], blades.inputs[0])
+    bump = _node(t, "ShaderNodeBump", Strength=0.9, Distance=0.05)
+    t.links.new(blades.outputs[0], bump.inputs["Height"])
+    t.links.new(bump.outputs[0], b.inputs["Normal"])
     return m
 
 
@@ -284,7 +290,7 @@ def _house(put, at, out, dim):
     pale = _plain("concrete", (0.5 * dim, 0.48 * dim, 0.45 * dim), 0.8)[0]
     dark = _plain("frame", (0.02, 0.02, 0.022), 0.4)[0]
     pane = _plain(
-        "pane", (0.03 * dim, 0.045 * dim, 0.055 * dim), 0.04, **{"Specular IOR Level": 1.0}
+        "pane", (0.03 * dim, 0.045 * dim, 0.055 * dim), 0.12, **{"Specular IOR Level": 0.25}
     )[0]
     turn = math.atan2(out.y, out.x) - math.pi / 2 + 0.35
 
