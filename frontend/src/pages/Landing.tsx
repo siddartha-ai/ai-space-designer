@@ -40,7 +40,6 @@ const SAMPLES: [MaterialKey, string, string][] = [
   ['subway', '#f3f1ec', 'Subway tile'],
 ]
 const NEXT = [
-  ['Walk through it', 'Step inside at eye level and move from room to room.'],
   ['Know what to order', 'Tile counts, paint, furniture lists and a budget you can edit.'],
   ['Hand it over', 'Send a link, or save the plans and pictures as files.'],
 ]
@@ -160,7 +159,7 @@ export default function Landing() {
                   ['Real measurements', 'Rooms and walls are built from real dimensions, never by eye.'],
                   ['Furniture that fits', 'Beds, tables and counters have real sizes, so a tight corner looks tight.'],
                   ['Day and evening', 'See the same room in daylight and by lamplight.'],
-                  ['Seven kinds of space', 'Rooms, homes, hotels, cafes, restaurants, offices and custom buildings.'],
+                  ['Walk through it', 'Step inside at eye level, go from room to room and up the stairs.'],
                 ].map(([t, d]) => (
                   <div key={t}>
                     <dt className="text-lg font-semibold">{t}</dt>
