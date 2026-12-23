@@ -40,10 +40,10 @@ const SAMPLES: [MaterialKey, string, string][] = [
   ['subway', '#f3f1ec', 'Subway tile'],
 ]
 const NEXT = [
-  ['Ask for changes in words', 'Type “white marble floor and warm lights” and the room changes.'],
   ['Start from a photo you like', 'Upload a picture and bring its colours, finishes and furniture into your room.'],
   ['Walk through it', 'Step inside at eye level and move from room to room.'],
   ['Know what to order', 'Tile counts, paint, furniture lists and a budget you can edit.'],
+  ['Hand it over', 'Send a link, or save the plans and pictures as files.'],
 ]
 const PLANS = [
   ['Personal', 'For one home, one room at a time.', ['Rooms and homes', 'All finishes', 'Saved designs']],
@@ -223,8 +223,8 @@ export default function Landing() {
                   <PlanThumb key="a" scene={{ ...scene, objects: [] }} className="h-full" />,
                 ],
                 [
-                  'Pick the finishes',
-                  'Change the floor and walls, and look at them from above, outside or inside.',
+                  'Pick the finishes, or just ask',
+                  'Choose from real samples, or write “white marble floor and warm lights” and the room changes.',
                   <div key="b" className="grid size-full grid-cols-3">
                     {SAMPLES.slice(0, 6).map(([m, c, n]) => (
                       <Swatch key={n} surface={surface(m, c)} className="size-full object-cover" />

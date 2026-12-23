@@ -7,7 +7,7 @@ from fastapi.responses import JSONResponse
 from sqlalchemy import text
 from sqlalchemy.exc import OperationalError, SQLAlchemyError
 
-from app.api import auth, projects, renders
+from app.api import assistant, auth, projects, renders
 from app.core.config import get_settings
 from app.core.db import engine
 from app.services import renders as queue
@@ -90,3 +90,4 @@ def health() -> JSONResponse:
 app.include_router(auth.router, prefix="/api")
 app.include_router(projects.router, prefix="/api")
 app.include_router(renders.router, prefix="/api")
+app.include_router(assistant.router, prefix="/api")

@@ -67,6 +67,8 @@ All under `/api`; live guide at `/api/docs`.
 | `/projects/{id}/renders` | GET, POST |
 | `/renders/{id}` | GET, DELETE |
 | `/renders/{id}/model`, `/renders/{id}/picture`, `/renders/{id}/cancel` | PUT; GET and PUT; POST |
+| `/assistant` | GET: whether the AI is set up |
+| `/projects/{id}/assistant` | POST: a request in words, answered with commands |
 | `/designs` | GET |
 | `/designs/{id}` | GET, DELETE |
 
@@ -78,10 +80,13 @@ Finishes are pictures drawn by `scripts/textures.py` at real scale, so a 60 cm t
 
 ## AI (phases 5 and 6)
 
-1. The browser sends the request, the scene id and the selected object.
-2. The server gives the AI a short scene summary and a fixed list of commands, such as `set_material` or `add_object`.
-3. The answer must match strict Pydantic schemas. Unknown commands, ids or materials are rejected. Nothing the AI writes is run as code or sent to the database.
-4. Valid commands come back as a proposal. Destructive ones need a yes. Accepted ones go through the same edit path as manual changes, so undo works.
+1. The browser sends the request, the last few messages, the scene and what is selected.
+2. The server gives the AI (`app/services/assistant.py`) a scene summary, the catalogue of finishes and furniture, and nine commands: `finish`, `add`, `move`, `change`, `replace`, `remove`, `light`, `trim`, `resize`. Instructions are in `app/assistant/instructions.md`; `catalog.json` is generated from the website's own lists by `npx vitest run -u src/engine/commands.test.ts`, and that test fails when it is out of date.
+3. The answer must match strict Pydantic schemas. Unknown commands, ids or materials are rejected. Nothing the AI writes is run as code or sent to the database. When an answer is wrong the AI is told why, at most twice.
+4. The browser checks the commands again (`engine/commands.ts`) and carries them out through the same functions as manual changes. Removing, replacing or resizing waits for a yes.
+5. One message is one step in undo. The chat also keeps the design from before it and the list of commands, so a single change can be taken back: the others are carried out again without it. That is offered only while nothing else has changed since.
+
+Without a key, or when the AI cannot be reached, `engine/reader.ts` reads simple requests in the browser and produces the same commands. The website-only preview asks Claude through the page it is shown on.
 
 Text in a request or a picture is treated as data and cannot widen the list of commands.
 

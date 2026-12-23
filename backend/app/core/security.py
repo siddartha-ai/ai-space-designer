@@ -32,7 +32,7 @@ def token_hash(token: str) -> str:
 
 
 class RateLimiter:
-    """Counts failures per key in memory. One process only; see docs/ARCHITECTURE.md."""
+    """Counts hits per key in memory. One process only; see docs/ARCHITECTURE.md."""
 
     def __init__(self, limit: int, window: float) -> None:
         self.limit, self.window = limit, window
@@ -65,3 +65,4 @@ class RateLimiter:
 
 
 login_limiter = RateLimiter(limit=8, window=300)
+assistant_limiter = RateLimiter(limit=40, window=600)
