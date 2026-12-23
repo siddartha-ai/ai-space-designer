@@ -1,11 +1,12 @@
-import { Environment, Lightformer, Line, OrbitControls } from '@react-three/drei'
+import { Line, OrbitControls } from '@react-three/drei'
 import { Canvas, useFrame, useThree, type ThreeEvent } from '@react-three/fiber'
 import { memo, useEffect, useLayoutEffect, useMemo, useRef, type ReactNode } from 'react'
 import * as THREE from 'three'
 import type { OrbitControls as Orbit } from 'three-stdlib'
-import { buildObject } from './furniture'
+import { buildObject, disposeObject } from './furniture'
+import { Lights, SoftShading, Surroundings, type Extent } from './Look'
+import { useQuality } from './quality'
 import {
-  area,
   boundsOf,
   dist,
   edges,
@@ -26,7 +27,6 @@ import {
 } from './geometry'
 import { footprint } from './plan'
 import {
-  MATERIALS,
   type Opening,
   type Partition,
   type Point,
@@ -35,9 +35,8 @@ import {
   type SceneObject,
   type Selection,
   type Stairs,
-  type Surface,
 } from './scene'
-import { surfaceTexture } from './textures'
+import { finish, type FinishOf } from './textures'
 import {
   flatGeometry,
   partitionGeometry,
@@ -67,15 +66,58 @@ const useGeometry = <T extends object>(make: () => T, deps: unknown[]): T => {
   )
   return g
 }
-function FinishMaterial({ surface, side, glow }: { surface: Surface; side?: THREE.Side; glow?: boolean }) {
-  return (
-    <meshStandardMaterial
-      map={surfaceTexture(surface).map}
-      roughness={MATERIALS[surface.material].rough}
-      side={side ?? THREE.FrontSide}
-      emissive={PICK}
-      emissiveIntensity={glow ? 0.28 : 0}
+function FinishMaterial({ surface }: { surface: FinishOf }) {
+  return <primitive object={finish(surface).material} attach="material" />
+}
+/** Colours what is picked, on top of its own finish */
+const Glow = ({ geometry }: { geometry: THREE.BufferGeometry }) => (
+  <mesh geometry={geometry} raycast={() => null}>
+    <meshBasicMaterial
+      color={PICK}
+      transparent
+      opacity={0.32}
+      depthWrite={false}
+      polygonOffset
+      polygonOffsetFactor={-2}
+      polygonOffsetUnits={-2}
     />
+  </mesh>
+)
+/** Wood with its grain, for doors and stairs. The pattern is laid over the middle of the piece. */
+function Timber({
+  size,
+  at,
+  color,
+  picked = false,
+}: {
+  size: Block['size']
+  at: Block['at']
+  color: string
+  picked?: boolean
+}) {
+  const f = finish({ material: 'grain', color, tile_cm: 0 }),
+    [x, y, z] = size
+  const g = useGeometry(() => {
+    const g = new THREE.BoxGeometry(x, y, z),
+      p = g.attributes.position,
+      n = g.attributes.normal,
+      uv = g.attributes.uv,
+      tall = y > x
+    for (let i = 0; i < uv.count; i++) {
+      const [a, b] =
+        Math.abs(n.getY(i)) > 0.5
+          ? [p.getX(i), p.getZ(i)]
+          : Math.abs(n.getX(i)) > 0.5
+            ? [p.getZ(i), p.getY(i)]
+            : [p.getX(i), p.getY(i)]
+      uv.setXY(i, (tall ? b : a) / f.w + at[1] * 0.37, (tall ? a : b) / f.h + at[1] * 0.61)
+    }
+    return g
+  }, [x, y, z, at[1]])
+  return (
+    <mesh position={at} geometry={g} castShadow receiveShadow>
+      {picked ? <meshStandardMaterial color={PICK} /> : <primitive object={f.material} attach="material" />}
+    </mesh>
   )
 }
 function Box({
@@ -183,7 +225,7 @@ function Joinery({
           <mesh position={[0, h / 2, mid]}>
             <boxGeometry args={[w - 2 * F, h - (whole ? F : 0), 0.012]} />
             <meshStandardMaterial
-              color={evening ? '#2f3f66' : '#e4f3fb'}
+              color={evening ? '#2f3f66' : '#eef6fa'}
               transparent
               opacity={evening ? 0.6 : 0.22}
               roughness={0.05}
@@ -197,19 +239,19 @@ function Joinery({
       )}
       {o.kind === 'door' && whole && (
         <group position={[-w / 2 + F, 0, shared ? 0.005 : mid]} rotation={[0, shared ? -1.35 : 0, 0]}>
-          <Box
+          <Timber
             size={[w - 2 * F, h - F - 0.02, 0.04]}
             at={[w / 2 - F, (h - F) / 2 + 0.005, 0]}
-            color={picked ? PICK : '#a56b45'}
-            rough={0.5}
+            color="#a9764a"
+            picked={picked}
           />
           {[0.28, 0.72].map((k) => (
-            <Box
+            <Timber
               key={k}
               size={[w - 0.36, h * 0.36, 0.048]}
               at={[w / 2 - F, h * k, 0]}
-              color={picked ? PICK : '#96603c'}
-              rough={0.5}
+              color="#a06e44"
+              picked={picked}
             />
           ))}
           {[-1, 1].map((k) => (
@@ -241,7 +283,7 @@ function Wall({ room, index, scene, inside, low, evening, pick, selected }: Shar
     height = low ? Math.min(LOW, room.height) : room.height
   const holes = holesIn(scene, room, index),
     shared = sharedWith(scene.rooms, room, index),
-    tex = surfaceTexture(room.walls)
+    tex = finish(room.walls)
   const thickness = shared.length ? WALL / 2 : WALL - 0.005
   const key = JSON.stringify([room.points, height, thickness, holes.map((h) => [h.from, h.to, h.bottom, h.top])])
   const g = useGeometry(
@@ -283,8 +325,9 @@ function Wall({ room, index, scene, inside, low, evening, pick, selected }: Shar
           castShadow
           onClick={pick && ((ev) => choose(ev, () => pick({ type: 'wall', id: room.id, wall: index })))}
         >
-          <FinishMaterial surface={room.walls} glow={chosen} />
+          <FinishMaterial surface={room.walls} />
         </mesh>
+        {chosen && <Glow geometry={g.finish} />}
         <mesh geometry={g.solid} castShadow receiveShadow>
           <meshStandardMaterial color={PLASTER} roughness={0.95} />
         </mesh>
@@ -310,7 +353,7 @@ function Inner({ p, room, scene, low, evening, pick, selected }: Shared3D & { p:
   const length = dist(p.a, p.b),
     height = low ? Math.min(LOW, room.height) : room.height,
     holes = partitionHoles(scene, p, room.height),
-    tex = surfaceTexture(room.walls)
+    tex = finish(room.walls)
   const g = useGeometry(
     () => partitionGeometry(panelsOf(length, height, holes), PARTITION, tex),
     [length, height, tex, JSON.stringify(holes)],
@@ -323,8 +366,9 @@ function Inner({ p, room, scene, low, evening, pick, selected }: Shared3D & { p:
         receiveShadow
         onClick={pick && ((e) => choose(e, () => pick({ type: 'partition', id: p.id })))}
       >
-        <FinishMaterial surface={room.walls} glow={selected?.type === 'partition' && selected.id === p.id} />
+        <FinishMaterial surface={room.walls} />
       </mesh>
+      {selected?.type === 'partition' && selected.id === p.id && <Glow geometry={g} />}
       {holes.map((h) => (
         <group key={h.id} position={[(h.from + h.to) / 2, h.bottom, PARTITION / 2]}>
           <Joinery
@@ -351,12 +395,15 @@ function RoomShell({ room, ...rest }: Shared3D & { room: Room }) {
   const local = (p: Point): Point => [p[0] - room.x, p[1] - room.z]
   const below = holesInFloor(scene, room).map((h) => h.map(local)),
     above = scene.stairs.filter((s) => s.room_id === room.id).map((s) => stairOutline(scene, s).map(local))
-  const tex = surfaceTexture(room.floor)
+  const tex = finish(room.floor)
   const g = useGeometry(
     () => ({
       floor: flatGeometry(room.points, below, tex),
       slab: slabGeometry(room.points, below, SLAB - 0.01),
-      ceiling: flatGeometry(room.points, scene.levels.length > room.level + 1 ? above : [], { w: 1, h: 1 }),
+      ceiling: flatGeometry(offsetOutline(room.points, 0.04), scene.levels.length > room.level + 1 ? above : [], {
+        w: 1,
+        h: 1,
+      }),
     }),
     [JSON.stringify([room.points, below, above]), tex, scene.levels.length],
   )
@@ -376,8 +423,13 @@ function RoomShell({ room, ...rest }: Shared3D & { room: Room }) {
       <mesh geometry={g.slab} position={[0, -0.006, 0]} receiveShadow castShadow>
         <meshStandardMaterial color={PLASTER} roughness={0.9} />
       </mesh>
-      <mesh ref={ceiling} geometry={g.ceiling} position={[0, room.height, 0]}>
-        <meshStandardMaterial color={room.ceiling.color} roughness={1} side={THREE.BackSide} />
+      <mesh ref={ceiling} geometry={g.ceiling} position={[0, room.height, 0]} castShadow>
+        <meshStandardMaterial
+          color={room.ceiling.color}
+          roughness={1}
+          side={THREE.BackSide}
+          shadowSide={THREE.DoubleSide}
+        />
       </mesh>
       {room.points.map((_, i) => (
         <Wall key={i} room={room} index={i} {...rest} />
@@ -436,7 +488,7 @@ const Staircase = memo(function Staircase({
       onClick={onPick && ((e) => choose(e, onPick))}
     >
       {p.treads.map((b, i) => (
-        <Box key={i} size={b.size} at={b.at} color={picked ? PICK : '#a9764a'} rough={0.45} />
+        <Timber key={i} size={b.size} at={b.at} color="#a9764a" picked={picked} />
       ))}
       {p.risers.map((b, i) => (
         <Box key={i} size={b.size} at={b.at} color={TRIM} />
@@ -462,17 +514,7 @@ const Item = memo(function Item({
   onPick?: () => void
 }) {
   const group = useMemo(() => buildObject({ kind: o.kind, color: o.color }, ceiling), [o.kind, o.color, ceiling])
-  useEffect(
-    () => () =>
-      group.traverse((m) => {
-        if (m instanceof THREE.Mesh) {
-          m.geometry.dispose()
-          m.material.map?.dispose()
-          m.material.dispose()
-        }
-      }),
-    [group],
-  )
+  useEffect(() => () => disposeObject(group), [group])
   const r = (o.rotation * Math.PI) / 180,
     body = <primitive object={group} />
   const click = onPick && ((e: ThreeEvent<MouseEvent>) => choose(e, onPick))
@@ -498,84 +540,6 @@ const Item = memo(function Item({
 })
 
 /* ---------- light and camera ---------- */
-interface Extent {
-  x0: number
-  x1: number
-  y0: number
-  y1: number
-  z0: number
-  z1: number
-}
-function Lights({
-  box,
-  rooms,
-  evening,
-  base,
-}: {
-  box: Extent
-  rooms: { room: Room; y: number }[]
-  evening: boolean
-  base: number
-}) {
-  const L = box.x1 - box.x0,
-    W = box.z1 - box.z0,
-    H = box.y1 - box.y0,
-    r = Math.hypot(L, W, H) / 2 + 0.5
-  const sun = useRef<THREE.DirectionalLight>(null),
-    target = useMemo(() => new THREE.Object3D(), [])
-  const c: [number, number, number] = [(box.x0 + box.x1) / 2, base, (box.z0 + box.z1) / 2]
-  useLayoutEffect(() => {
-    target.position.set(...c)
-    target.updateMatrixWorld()
-    sun.current!.target = target
-    sun.current!.shadow.camera.updateProjectionMatrix()
-    sun.current!.shadow.needsUpdate = true
-  })
-  // lamps in the biggest rooms; every light costs time on small computers
-  const lit = evening ? [...rooms].sort((a, b) => area(b.room.points) - area(a.room.points)).slice(0, 8) : []
-  return (
-    <>
-      <hemisphereLight args={[evening ? '#ffd3a8' : '#ffffff', '#d8b9ae', evening ? 0.32 : 1.35]} />
-      <directionalLight
-        ref={sun}
-        castShadow
-        color={evening ? '#ffc58a' : '#fff4e6'}
-        intensity={evening ? 0.55 : 1.95}
-        position={[c[0] - r * 0.6, c[1] + H + r * 1.3, c[2] + r * 0.95]}
-        shadow-mapSize={[2048, 2048]}
-        shadow-bias={-0.0004}
-        shadow-normalBias={0.02}
-        shadow-camera-left={-r}
-        shadow-camera-right={r}
-        shadow-camera-top={r}
-        shadow-camera-bottom={-r}
-        shadow-camera-near={0.1}
-        shadow-camera-far={H + r * 4}
-      />
-      {lit.map(({ room, y }) => {
-        const b = boundsOf(worldPoints(room)),
-          a = area(room.points)
-        return (
-          <pointLight
-            key={room.id}
-            color="#ffb868"
-            intensity={3.4 * Math.max(0.6, a / 28)}
-            decay={1.6}
-            distance={Math.max(6, Math.sqrt(a) * 2.2)}
-            position={[(b.x0 + b.x1) / 2, y + room.height * 0.8, (b.z0 + b.z1) / 2]}
-          />
-        )
-      })}
-      <Environment resolution={128} frames={1} environmentIntensity={evening ? 0.25 : 0.68}>
-        <color attach="background" args={['#8f8d8c']} />
-        <Lightformer intensity={1.7} position={[0, 6, 0]} scale={5} target={[0, 0, 0]} />
-        <Lightformer intensity={1.7} position={[-6, 2, 0]} scale={[3, 4, 1]} target={[0, 0, 0]} />
-        <Lightformer intensity={1.7} color="#ffe9d8" position={[4, 3, 5]} scale={3} target={[0, 0, 0]} />
-      </Environment>
-    </>
-  )
-}
-
 /** The corner of a room with the most space around it, and the direction to look. */
 function standIn(scene: Scene, room: Room): { at: Point; to: Point } {
   const inner = offsetOutline(room.points, -0.45),
@@ -692,6 +656,7 @@ export default function SceneView({
   selected?: Selection | null
   onSelect?: (s: Selection | null) => void
 }) {
+  const quality = useQuality((q) => q.quality)
   const inside = view === 'inside',
     evening = scene.lighting.preset === 'evening'
   const standing = inside
@@ -718,13 +683,14 @@ export default function SceneView({
       <Canvas
         frameloop="demand"
         shadows="percentage"
-        flat
         dpr={[1, 2]}
-        camera={{ near: 0.05, far: 600 }}
+        camera={{ near: 0.08, far: 400 }}
         onPointerMissed={onSelect && ((e) => e.type === 'click' && onSelect(null))}
       >
         {inside && <color attach="background" args={[evening ? '#26304f' : '#d3e8f3']} />}
-        <Lights box={box} rooms={shown} evening={evening} base={base} />
+        <Surroundings evening={evening} inside={inside} />
+        <Lights box={box} rooms={shown} evening={evening} inside={inside} base={base} quality={quality} />
+        {quality !== 'draft' && <SoftShading quality={quality} />}
         {shown.map(({ room: r, y }) => (
           <group key={r.id} position={[r.x, y, r.z]}>
             <RoomShell room={r} {...common} />
