@@ -24,6 +24,13 @@ class Settings(BaseSettings):
     anthropic_base_url: str = ""
     assistant_model: str = "claude-opus-5-6"
 
+    # Email, only for links to choose a new password. Without it the link goes to the server's log.
+    smtp_host: str = ""
+    smtp_port: int = 587
+    smtp_user: str = ""
+    smtp_password: str = ""
+    mail_from: str = ""
+
     @property
     def origins(self) -> list[str]:
         return [o.strip().rstrip("/") for o in self.allowed_origins.split(",") if o.strip()]

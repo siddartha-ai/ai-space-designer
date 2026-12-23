@@ -14,7 +14,7 @@ export default function AuthPage({ mode }: { mode: 'login' | 'register' }) {
   const kind = params.get('new'),
     from = params.get('from')
   // Only paths inside the app, never another site
-  const next = isCategory(kind) ? `/app/new?kind=${kind}` : from?.startsWith('/app') ? from : '/app'
+  const next = isCategory(kind) ? `/app/new?kind=${kind}` : from && /^\/(app|s)(\/|\?|$)/.test(from) ? from : '/app'
   if (user) return <Navigate to={next} replace />
 
   async function submit(e: FormEvent<HTMLFormElement>) {
@@ -78,6 +78,13 @@ export default function AuthPage({ mode }: { mode: 'login' | 'register' }) {
               {busy ? 'One moment…' : signUp ? 'Create account' : 'Log in'}
             </button>
           </form>
+          {!signUp && (
+            <p className="mt-6">
+              <Link to="/forgot" className="font-medium text-wine underline">
+                Forgot your password?
+              </Link>
+            </p>
+          )}
           <p className="mt-6 text-mute">
             {signUp ? 'Already have an account?' : 'New here?'}{' '}
             <Link

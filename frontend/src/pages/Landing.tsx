@@ -40,8 +40,8 @@ const SAMPLES: [MaterialKey, string, string][] = [
   ['subway', '#f3f1ec', 'Subway tile'],
 ]
 const NEXT = [
-  ['Share a link', 'Let a client look at a design, or a colleague work on it with you.'],
   ['Compare ideas', 'Three versions of the same room side by side.'],
+  ['Try another style', 'See your own room as Japandi, industrial or classic before you decide.'],
 ]
 const PLANS = [
   ['Personal', 'For one home, one room at a time.', ['Rooms and homes', 'All finishes', 'Saved designs']],
@@ -230,8 +230,8 @@ export default function Landing() {
                   </div>,
                 ],
                 [
-                  'Know what to order',
-                  'See tiles, paint and furniture add up with your own prices, then download the plan, lists and pictures.',
+                  'Share it and order',
+                  'Send a client a link to walk through it, or work on it together. Then see what to order, with your own prices.',
                   <PlanThumb key="c" scene={scene} className="h-full" />,
                 ],
               ].map(([t, d, pic]) => (

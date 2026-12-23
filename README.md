@@ -36,6 +36,10 @@ The same key lets the Photos tab read pictures and the New project page design f
 
 What is sent: the message, the last few messages, and a summary of the open design (sizes, finishes, furniture); for a picture, the picture itself without its hidden data. Your name, email address and the project title are not sent.
 
+## Email
+
+Only "Forgot your password?" sends email. Put the details of your email service in `backend/.env` (`SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASSWORD`, `MAIL_FROM`) and start the app again. Without them the link appears in the window where the server runs.
+
 ## Tests
 
 ```
