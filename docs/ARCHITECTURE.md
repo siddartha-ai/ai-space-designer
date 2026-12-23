@@ -47,10 +47,11 @@ One JSON document describes a design. The 3D view, plan, quantities, exports and
 | `users` | email (unique, lower case), name, Argon2 password hash |
 | `sessions` | SHA-256 of the login token, user, expiry |
 | `projects` | owner, name, category, scene, dates, `deleted_at` |
+| `projects.budget` | prices, own quantities and assumptions that somebody typed in. Quantities are worked out from the scene and never stored |
 | `designs` | a named copy of a project's scene |
 | `renders` | pictures of a project: settings, state, progress and the finished file. Also the queue |
 
-Later: `project_members` and `share_links` (33), `reference_images` (21), `ai_edits` (19, 32), `prices` (28, 29). Alembic manages every change.
+Later: `project_members` and `share_links` (33), `reference_images` (21), `ai_edits` (19, 32). Alembic manages every change.
 
 ## API
 
@@ -63,6 +64,7 @@ All under `/api`; live guide at `/api/docs`.
 | `/projects` | GET (search, category, sort, pages), POST |
 | `/projects/{id}` | GET, PATCH, DELETE |
 | `/projects/{id}/restore`, `/projects/{id}/designs` | POST |
+| `/projects/{id}/budget` | GET, PUT |
 | `/renders/engine` | GET: whether the server can render |
 | `/projects/{id}/renders` | GET, POST |
 | `/renders/{id}` | GET, DELETE |
@@ -127,6 +129,12 @@ The order follows the 40-prompt plan; see `PROJECT_STATUS.md` for progress.
 ## How walking works
 
 `engine/walk.ts` turns the design into lines that stop a person (walls with their doors cut out, inside walls, furniture outlines) and grounds with a height (floors with their stair holes, stairs). It has no 3D code, so tests can walk through whole buildings; one checks that every room of a generated home, hotel and office can be reached. `engine/Walker.tsx` reads the keys and moves the camera.
+
+## How quantities and downloads work
+
+- `engine/quantities.ts` measures the scene: areas without doors, windows and stair holes, then tiles, litres, rolls and pieces with wastage. Each line has a key made of its finish or its kind and size, so a price finds its line again after a change. Prices are kept per metric unit.
+- `lib/pdf.tsx` draws PDFs in the browser with pdf-lib. The plan uses the same React shapes as the plan on screen (`PlanParts.tsx`), walked and written as lines, so both always agree. Letters that PDF fonts do not have, such as ₹ or Hindi, are drawn as small pictures.
+- `components/ExportPanel.tsx` has a 3D view of its own. For the 3D file it shows every floor with all walls, waits until all models and pictures have arrived (`settled` in `textures.ts`), and writes a GLB.
 
 ## How a rendered picture is made
 
