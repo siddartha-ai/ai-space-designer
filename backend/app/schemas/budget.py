@@ -42,3 +42,9 @@ class Budget(Strict):
         dict[Annotated[str, Field(max_length=160)], BudgetLine], Field(max_length=2000)
     ] = {}
     extras: Annotated[list[Extra], Field(max_length=200)] = []
+
+
+class BudgetPage(Strict):
+    budget: Budget
+    # the revision that the budget was made from, or that it now has
+    revision: Annotated[int, Field(ge=1)]

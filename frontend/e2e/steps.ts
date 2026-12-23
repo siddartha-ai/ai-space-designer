@@ -2,16 +2,15 @@ import { expect, test, type Page } from '@playwright/test'
 
 export const password = 'a long password'
 let n = 0
-export async function signUp(page: Page, path = '/register') {
+/** `then` is a heading on the page that comes after it */
+export async function signUp(page: Page, path = '/register', then: string | RegExp = /^(Your work|New project)$/) {
   const email = `e2e-${Date.now()}-${test.info().workerIndex}-${n++}@example.com`
   await page.goto(path)
   await page.getByLabel('Your name').fill('Ana Costa')
   await page.getByLabel('Email').fill(email)
   await page.getByLabel('Password').fill(password)
   await page.getByRole('button', { name: 'Create account' }).click()
-  await expect(
-    page.getByRole('heading', { name: 'Your work' }).or(page.getByRole('heading', { name: 'New project' })),
-  ).toBeVisible()
+  await expect(page.getByRole('heading', { name: then })).toBeVisible()
   return email
 }
 interface Choices {
