@@ -1,6 +1,6 @@
 // Turns walls, floors and stairs into three.js geometry.
 import * as THREE from 'three'
-import { edgeOf, offsetOutline, stairPlan, TREAD, WALL, type Hole, type Panel } from './geometry'
+import { boundsOf, edgeOf, edges, offsetOutline, stairPlan, TREAD, WALL, type Hole, type Panel } from './geometry'
 import type { Point, Stairs } from './scene'
 
 type V3 = [number, number, number]
@@ -161,6 +161,38 @@ export function skirtingGeometry(length: number, holes: Hole[], height = 0.09, d
     }
   put(at, length)
   return f.build()
+}
+
+/** How far a lowered ceiling edge comes out from the wall, and how far it hangs down. */
+export const COVE = { wide: 0.55, drop: 0.2, thick: 0.05, lip: 0.09 }
+/** A cove needs room for its lights in the middle. */
+export const hasCove = (points: Point[]) => {
+  const b = boundsOf(points)
+  return Math.min(b.x1 - b.x0, b.z1 - b.z0) > 2 * COVE.wide + 0.8
+}
+/** The lowered edge of a ceiling: a flat ring with a raised lip that hides the lights. y = 0 is the ceiling. */
+export function coveGeometry(points: Point[]) {
+  const ring = (from: number, to: number, depth: number, y: number) =>
+    new THREE.ExtrudeGeometry(shapeOf(offsetOutline(points, from), [offsetOutline(points, to)]), {
+      depth,
+      bevelEnabled: false,
+    })
+      .rotateX(-Math.PI / 2)
+      .translate(0, y, 0)
+  return {
+    ring: ring(0, -COVE.wide, COVE.thick, -COVE.drop),
+    lip: ring(-COVE.wide + 0.025, -COVE.wide, COVE.lip - COVE.thick, -COVE.drop + COVE.thick),
+  }
+}
+/** Places for small ceiling lights along the edge of a room, about 1.2 m apart. */
+export function downlights(points: Point[], inset = COVE.wide / 2): Point[] {
+  return edges(offsetOutline(points, -inset)).flatMap((e) => {
+    const n = Math.max(1, Math.round(e.length / 1.25))
+    return Array.from({ length: n }, (_, i): Point => {
+      const t = ((i + 0.5) / n) * e.length
+      return [e.a[0] + e.dir[0] * t, e.a[1] + e.dir[1] * t]
+    })
+  })
 }
 
 export interface Block {

@@ -3,9 +3,11 @@ import * as THREE from 'three'
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js'
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
 import PRODUCTS from './products.json'
-import { arrived } from './textures'
+import { print } from './print'
+import { arrived, finish, picture } from './textures'
 
-export type ModelName = 'potted-plant' | 'flowers' | 'pillow' | 'basket' | 'books' | 'mug' | 'vase' | 'small-plant'
+export type ModelName =
+  'potted-plant' | 'flowers' | 'pillow' | 'basket' | 'books' | 'mug' | 'vase' | 'small-plant' | 'cactus'
 /** A model in public/products, made by scripts/products.mjs */
 export type ProductName = keyof typeof PRODUCTS
 const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).register((parser) => {
@@ -16,18 +18,56 @@ const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).register((pars
 const ready = new Map<ModelName | ProductName, THREE.Group>(),
   waiting = new Map<ModelName | ProductName, Promise<THREE.Group | null>>()
 
+/**
+ * Models made for this project come without pictures. Their materials say what they are made of, and get the
+ * same finishes as the rest of the room. Their texture coordinates are metres.
+ */
+function dress(root: THREE.Group) {
+  root.traverse((o) => {
+    if (!(o instanceof THREE.Mesh)) return
+    const m = o.material as THREE.MeshStandardMaterial,
+      kind = m.name.split('.')[0],
+      color = `#${m.color.getHexString()}`
+    const matter = { wood: 'grain', cloth: 'linen', tint: 'linen' }[kind] as 'grain' | 'linen' | undefined
+    if (matter && o.geometry.attributes.uv) {
+      const f = finish({ material: matter, color, tile_cm: 0 }),
+        uv = o.geometry.attributes.uv
+      const at = new Float32Array(uv.count * 2)
+      for (let i = 0; i < uv.count; i++) {
+        at[i * 2] = uv.getX(i) / f.w
+        at[i * 2 + 1] = uv.getY(i) / f.h
+      }
+      o.geometry.setAttribute('uv', new THREE.BufferAttribute(at, 2))
+      if (kind === 'tint') o.userData.dye = matter
+      o.userData.finish = { matter, color }
+    } else if (kind === 'marble') o.material = picture('slab', 0.1)
+    else if (kind === 'print') {
+      o.material = print(color, m.name.length)
+      o.material.userData.shared = true
+    } else if (kind === 'sheer') {
+      Object.assign(m, { transparent: true, opacity: 0.55, side: THREE.DoubleSide, depthWrite: false })
+    } else if (kind === 'glass') Object.assign(m, { transparent: true, opacity: 0.08, depthWrite: false })
+    else if (kind === 'shade') {
+      m.side = THREE.DoubleSide
+      m.emissive.copy(m.color)
+      m.emissiveIntensity = 0.12
+    }
+  })
+}
+
 const isProduct = (name: string): name is ProductName => Object.hasOwn(PRODUCTS, name)
 function load(name: ModelName | ProductName) {
   let p = waiting.get(name)
   if (!p) {
     p = loader.loadAsync(`${import.meta.env.BASE_URL}${isProduct(name) ? 'products' : 'models'}/${name}.glb`).then(
       ({ scene }) => {
+        if (isProduct(name) && 'own' in PRODUCTS[name]) dress(scene)
         scene.traverse((o) => {
           if (!(o instanceof THREE.Mesh)) return
           o.castShadow = o.receiveShadow = true
           o.userData.shared = true
           const m = o.material as THREE.MeshStandardMaterial
-          if (/Emissive|Lampshade/.test(m.name)) o.castShadow = false
+          if (/Emissive|Lampshade|^shade|^glass|^sheer/.test(m.name)) o.castShadow = false
         })
         ready.set(name, scene)
         return scene
@@ -51,6 +91,7 @@ function tint(m: THREE.MeshStandardMaterial, color: string, light?: number) {
     if (light) {
       // products: the picture's alpha says where the cloth is, and its light and dark give the weave and the folds
       const dye = { value: new THREE.Color(color) }
+      t.userData.dye = { color, light }
       t.onBeforeCompile = (shader) => {
         shader.uniforms.dye = dye
         shader.fragmentShader = `uniform vec3 dye;\n${shader.fragmentShader}`.replace(
@@ -89,9 +130,15 @@ export function addModel(
   const light = isProduct(name) ? (PRODUCTS[name] as { light?: number }).light : undefined
   const put = (source: THREE.Group) => {
     const g = source.clone()
+    g.userData = { ...g.userData, model: name }
     g.position.set(x, y, z)
     g.rotation.y = rot
     g.scale.multiplyScalar(scale)
+    g.traverse((o) => {
+      const f = o.userData.finish as { matter: 'grain' | 'linen'; color: string } | undefined
+      if (f && o instanceof THREE.Mesh)
+        o.material = finish({ material: f.matter, color: (o.userData.dye && color) || f.color, tile_cm: 0 }).material
+    })
     if (color)
       g.traverse((o) => {
         if (o instanceof THREE.Mesh && o.material.name === 'tint') o.material = tint(o.material, color, light)
