@@ -6,6 +6,8 @@ import { PlanThumb } from '../components/PlanThumb'
 import { CATEGORIES, CATEGORY_KEYS, formatLength, isCategory, type Scene } from '../engine/scene'
 import { rectSize } from '../engine/geometry'
 import { starterScene } from '../engine/starters'
+import { STATIC } from '../lib/env'
+import { useAuth } from '../stores/auth'
 import { api, messageOf, type Design, type Page, type Project, type Sort } from '../lib/api'
 
 const PAGE = 24
@@ -20,8 +22,11 @@ const sizeOf = (s: Scene) => {
 }
 
 export default function Dashboard() {
-  const [params, setParams] = useSearchParams()
-  const designs = params.get('show') === 'designs',
+  const [params, setParams] = useSearchParams(),
+    user = useAuth((s) => s.user)
+  const show = params.get('show'),
+    designs = show === 'designs',
+    shared = show === 'shared' && !STATIC,
     cat = params.get('category'),
     category = isCategory(cat) ? cat : undefined
   const [text, setText] = useState(''),
@@ -54,12 +59,12 @@ export default function Dashboard() {
     }, 250)
     return () => clearTimeout(t)
   }, [text])
-  const kind = designs ? 'designs' : 'projects'
+  const kind = designs ? 'designs' : shared ? 'shared' : 'projects'
   useEffect(() => {
     const c = new AbortController()
     const get = designs
       ? api.designs({ q, limit: Math.min(limit, 100) }, c.signal)
-      : api.projects({ q, category, sort, limit: Math.min(limit, 100) }, c.signal)
+      : api.projects({ q, category, sort, shared: shared || undefined, limit: Math.min(limit, 100) }, c.signal)
     get.then(
       (page) => {
         setData({ key: kind, page: page as Page<Project | Design> })
@@ -68,7 +73,7 @@ export default function Dashboard() {
       (e) => !c.signal.aborted && setError(messageOf(e)),
     )
     return () => c.abort()
-  }, [designs, kind, q, category, sort, version, limit])
+  }, [designs, shared, kind, q, category, sort, version, limit])
   useEffect(() => {
     if (!toast) return
     const t = setTimeout(() => setToast(null), 8000)
@@ -84,6 +89,14 @@ export default function Dashboard() {
     } catch (e) {
       setToast({ text: messageOf(e) })
     }
+  }
+  const copy = (p: Project) =>
+    attempt(() => api.copyProject(p.id), {
+      text: shared ? 'Your own copy is in Projects.' : `“${p.name}” was copied.`,
+    })
+  const leave = (p: Project) => {
+    if (confirm(`Leave “${p.name}”? You need a new invitation to open it again.`))
+      void attempt(() => api.removeMember(p.id, user!.id), { text: `You left “${p.name}”.` })
   }
   const remove = (p: Project) =>
     attempt(() => api.deleteProject(p.id), {
@@ -102,15 +115,16 @@ export default function Dashboard() {
           </Link>
         </div>
         <div className="mt-8 flex flex-wrap items-end justify-between gap-4 border-b border-line">
-          <div role="group" aria-label="Show" className="flex gap-6 text-lg">
+          <div role="group" aria-label="Show" className="flex gap-5 text-lg sm:gap-6">
             {[
               ['projects', 'Projects'],
               ['designs', 'Saved designs'],
+              ...(STATIC ? [] : [['shared', 'Shared with you']]),
             ].map(([k, n]) => (
               <button
                 key={k}
                 aria-pressed={kind === k}
-                onClick={() => set('show', k === 'designs' ? k : null)}
+                onClick={() => set('show', k === 'projects' ? null : k)}
                 className="min-h-11 border-b-3 border-transparent pb-2 text-mute aria-pressed:border-wine aria-pressed:font-semibold aria-pressed:text-ink"
               >
                 {n}
@@ -191,11 +205,24 @@ export default function Dashboard() {
                   to={`/app/projects/${it.id}`}
                   scene={it.scene}
                   name={it.name}
-                  lines={[`${CATEGORIES[it.category]}, ${sizeOf(it.scene)}`, `Created ${day(it.created_at)}`]}
-                  actions={[
-                    ['Rename', () => setRenaming(it)],
-                    ['Delete', () => remove(it)],
+                  lines={[
+                    `${CATEGORIES[it.category]}, ${sizeOf(it.scene)}`,
+                    it.role === 'owner'
+                      ? `Created ${day(it.created_at)}`
+                      : `By ${it.owner}. You can ${it.role === 'edit' ? 'edit it' : 'look'}`,
                   ]}
+                  actions={
+                    it.role === 'owner'
+                      ? [
+                          ['Rename', () => setRenaming(it)],
+                          ['Copy', () => copy(it)],
+                          ['Delete', () => remove(it)],
+                        ]
+                      : [
+                          ['Copy', () => copy(it)],
+                          ['Leave', () => leave(it)],
+                        ]
+                  }
                 />
               ),
             )}
@@ -229,6 +256,13 @@ export default function Dashboard() {
               >
                 Clear the search
               </button>
+            </div>
+          ) : shared ? (
+            <div className="py-20 text-center">
+              <h2 className="text-2xl">Nothing is shared with you yet</h2>
+              <p className="mx-auto mt-2 max-w-md text-mute">
+                When somebody invites you to a project, open their link and it appears here.
+              </p>
             </div>
           ) : designs ? (
             <div className="py-20 text-center">
